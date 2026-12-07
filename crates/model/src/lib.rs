@@ -10,6 +10,9 @@
 //! identical indices and a run is reproducible.
 
 mod bounds;
+mod stoichiometry;
+
+pub use stoichiometry::Stoichiometry;
 
 use sbmlsim_sbml::{Gpr, Model, ObjectiveKind, VariableType};
 
@@ -154,6 +157,8 @@ pub struct FbcModel {
     pub associations: Vec<Option<Gpr>>,
     /// Whether the model declares `fbc:strict="true"`.
     pub strict: bool,
+    /// The stoichiometry: a column per reaction, a row per species of [`Self::species`].
+    pub stoichiometry: Stoichiometry,
 }
 
 impl FbcModel {
@@ -175,6 +180,7 @@ impl FbcModel {
             .map(|s| s.id.clone())
             .collect();
 
+        let stoichiometry = Stoichiometry::build(model, &species)?;
         let (lower, upper) = bounds::resolve(model, fbc.strict)?;
 
         let index = |id: &str| reactions.iter().position(|r| r == id);
@@ -230,6 +236,7 @@ impl FbcModel {
                 .map(|r| r.gene_product_association.clone())
                 .collect(),
             strict: fbc.strict,
+            stoichiometry,
         })
     }
 
