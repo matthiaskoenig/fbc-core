@@ -1,0 +1,17 @@
+[package]
+name = "fbc-core-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "The fbc-core command line: the FROG tables and the flux analyses as JSON"
+repository.workspace = true
+
+[[bin]]
+name = "fbc-core"
+path = "src/main.rs"
+
+[dependencies]
+fbc-core-abi = { path = "../abi", version = "0.1" }
+clap.workspace = true
+serde_json.workspace = true
