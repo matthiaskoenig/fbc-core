@@ -10,12 +10,12 @@ publish = false
 
 [dependencies]
 fbc-core-model = { path = "../model", version = "0.1.0" }
-fbc-core-lp = { path = "../lp", version = "0.1.0" }
 sbmlsim-sbml.workspace = true
 
 [dev-dependencies]
 # used by benches/light.rs only, not by the library
 fbc-core-algorithms = { path = "../algorithms", version = "0.1.0" }
+fbc-core-lp = { path = "../lp", version = "0.1.0" }
 criterion.workspace = true
 
 [[bench]]

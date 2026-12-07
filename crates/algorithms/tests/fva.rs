@@ -172,13 +172,24 @@ fn every_row_is_infeasible_when_the_model_is() {
 }
 
 #[test]
-fn the_held_row_is_released_so_a_second_analysis_is_not_narrower() {
-    // the row cannot be removed, only relaxed; if it were left held, a second call on the same
-    // program would silently inherit the first one's constraint
-    let m = ecoli();
+fn a_negative_optimum_is_tightened_by_a_fraction_below_one() {
+    // `fraction_of_optimum` multiplies the optimum as a signed number, which is what cobrapy
+    // does. Maximising -R_ATPM has the optimum -8.39, so 0.9 of it is -7.551 and the held row
+    // becomes -ATPM >= -7.551, that is ATPM <= 7.551 - which contradicts the model's own
+    // ATPM >= 8.39 and leaves nothing feasible. A fraction below one is a relaxation only when
+    // the optimum has the sign the sense implies. FROG always asks for 1.0.
+    //
+    // This pins the behaviour rather than endorsing it: changing it would diverge from cobrapy,
+    // and agreeing with cobrapy is what this engine is for
+    let m = with_objective("maximize", "R_ATPM", -1.0);
+    assert!((fba(&m, 0).value.unwrap() + 8.39).abs() < 1e-9);
     let i = m.reaction_index("R_ACONTa").unwrap();
-    let first = fva(&m, m.active_objective, 0.1, &[i]);
-    let second = fva(&m, m.active_objective, 0.1, &[i]);
-    assert!((first[0].minimum.unwrap() - second[0].minimum.unwrap()).abs() < 1e-9);
-    assert!((first[0].maximum.unwrap() - second[0].maximum.unwrap()).abs() < 1e-9);
+
+    let tight = fva(&m, 0, 1.0, &[i]);
+    assert_eq!(tight[0].status, Status::Optimal);
+    assert!(tight[0].minimum.is_some() && tight[0].maximum.is_some());
+
+    let loosened = fva(&m, 0, 0.9, &[i]);
+    assert_eq!(loosened[0].status, Status::Infeasible);
+    assert!(loosened[0].minimum.is_none() && loosened[0].maximum.is_none());
 }

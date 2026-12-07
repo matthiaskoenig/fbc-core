@@ -89,7 +89,8 @@ fn the_objective_table_carries_the_growth_rate_cobrapy_reports() {
 }
 
 #[test]
-fn the_gene_deletion_table_still_has_its_rows_when_a_model_has_no_genes() {
+fn the_gene_deletion_table_is_empty_when_a_model_has_no_gene_products() {
+    // the header row of the file is Python's job; this crate produces rows, and there are none
     let text = std::fs::read_to_string("../model/tests/data/e_coli_core_no_genes.xml").unwrap();
     let m = FbcModel::from_sbml(&sbmlsim_sbml::read(&text).unwrap().model).unwrap();
     let t = tables(&m, "e_coli_core_no_genes", 1.0);

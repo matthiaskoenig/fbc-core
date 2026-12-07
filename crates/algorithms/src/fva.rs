@@ -36,9 +36,19 @@ pub fn row_status(minimum: &Status, maximum: &Status) -> Status {
 /// Analyses the given reactions of one objective.
 ///
 /// The objective is solved first and then held at `fraction_of_optimum` of its optimum, so that
-/// every flux is measured on the optimal face rather than anywhere in the feasible set. Each
-/// re-solve is warm started from the basis of the one before, which is what makes the loop
-/// affordable.
+/// every flux is measured on the optimal face rather than anywhere in the feasible set. Every
+/// re-solve is warm started from the basis of **that first solve**, not from the one before it:
+/// chaining the basis along the loop was measured slower (5.81 ms against 4.68 ms for the ten
+/// reactions of the benchmark), because each direction moves away from the optimum and back
+/// again, so the optimum's basis is the better start for all of them.
+///
+/// `fraction_of_optimum` is a fraction of the optimum **as a signed number**, which is what
+/// cobrapy does, and it is only a relaxation when the optimum has the sign the sense implies -
+/// positive for a maximised objective, negative for a minimised one. A maximised objective
+/// whose optimum is negative gets a *tighter* constraint from a fraction below one, which can
+/// make every row infeasible; FROG itself always asks for 1.0. See
+/// `a_negative_optimum_is_tightened_by_a_fraction_below_one`, which pins this, and do not
+/// "fix" it without checking cobrapy first: the comparison against cobrapy is the point.
 pub fn fva(
     model: &FbcModel,
     objective: usize,
@@ -90,7 +100,11 @@ pub fn fva(
         });
     }
 
-    // release the held row: it cannot be removed, and leaving it would constrain a later call
+    // Release the held row: it cannot be removed, only relaxed. Today this is belt and braces,
+    // since the program is built in this function and dropped on return, so nothing can observe
+    // it - the guard that can is a_held_objective_row_is_released_by_relaxing_it of
+    // crates/lp. It becomes load-bearing the moment a caller passes a program in, which is what
+    // sharing one warm program across algorithms would mean; whoever does that must test it.
     lp.hold_objective(&o.terms, (f64::NEG_INFINITY, f64::INFINITY));
     rows
 }

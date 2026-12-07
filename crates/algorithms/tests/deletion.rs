@@ -129,19 +129,27 @@ fn the_ten_benchmark_reactions_match_cobrapy() {
 }
 
 #[test]
-fn a_gene_in_no_association_leaves_the_objective_at_the_wild_type() {
+fn a_gene_whose_knockouts_carry_no_flux_leaves_the_objective_at_the_wild_type() {
+    // every one of e_coli_core's 137 gene products appears in some association, so the
+    // genuinely associationless case is pinned at the model layer instead
+    // (a_gene_product_in_no_association_knocks_out_nothing of crates/model). What this covers
+    // is the neighbouring case: a gene whose loss does disable reactions, none of which the
+    // optimum needs
     let m = ecoli();
     let wild = fba(&m, m.active_objective).value.unwrap();
-    let orphan = m
+    // the gene has to disable something, or the test is the associationless case under another
+    // name; searching for one rather than naming one keeps it honest if the model changes
+    let gene = m
         .gene_products
         .iter()
-        .find(|g| m.knockouts(&g.id).is_empty())
-        .map(|g| g.id.clone());
-    if let Some(g) = orphan {
-        assert!((growth_without(&m, &g).unwrap() - wild).abs() < 1e-9);
-    }
-    // and a gene whose loss knocks out only reactions that carry no flux is the same case
-    assert!((growth_without(&m, "G_b0451").unwrap() - wild).abs() < 1e-6);
+        .map(|g| g.id.clone())
+        .find(|id| {
+            !m.knockouts(id).is_empty()
+                && (growth_without(&m, id).unwrap_or(0.0) - wild).abs() < 1e-6
+        })
+        .expect("e_coli_core has a gene that disables reactions the optimum does not need");
+    assert!(!m.knockouts(&gene).is_empty());
+    assert!((growth_without(&m, &gene).unwrap() - wild).abs() < 1e-6);
 }
 
 #[test]
@@ -192,13 +200,55 @@ fn every_row_of_an_infeasible_model_is_infeasible() {
 }
 
 #[test]
-fn bounds_are_restored_after_every_deletion() {
+fn bounds_are_restored_between_the_entries_of_one_batch() {
+    // a later entry of a batch must see the model as it was, not as the entries before it left
+    // it. Deleting an essential reaction first and a harmless one second gives the harmless
+    // one's own value only if the first was restored; without the restore the second row would
+    // carry both knockouts and come back at zero
     let m = ecoli();
-    let wild = fba(&m, m.active_objective).value.unwrap();
-    let rows = reaction_deletion(&m, m.active_objective, &reaction_subset(&m));
-    assert_eq!(rows.len(), 10);
-    // the wild type still solves to the same value, so no knockout leaked
-    let again = reaction_deletion(&m, m.active_objective, &[]);
-    assert!(again.is_empty());
-    assert!((fba(&m, m.active_objective).value.unwrap() - wild).abs() < 1e-9);
+    let essential = m.reaction_index("R_ACONTa").unwrap();
+    let harmless = m.reaction_index("R_ACALD").unwrap();
+    let alone = reaction_deletion(&m, m.active_objective, &[harmless]);
+    let after = reaction_deletion(&m, m.active_objective, &[essential, harmless]);
+    assert_eq!(after.len(), 2);
+    assert!(
+        after[0].value.unwrap().abs() < 1e-9,
+        "the first is essential"
+    );
+    assert!(
+        (after[1].value.unwrap() - alone[0].value.unwrap()).abs() < 1e-9,
+        "the second saw the first one's knockout: {:?} against {:?}",
+        after[1].value,
+        alone[0].value
+    );
+}
+
+#[test]
+fn ten_runs_of_every_algorithm_give_bit_identical_output() {
+    // the spec asks for ten runs of the light subset, not of one call of one algorithm, and
+    // flux variability is where #110 found a solver non-deterministic in the first place
+    let m = ecoli();
+    let o = m.active_objective;
+    let rs = reaction_subset(&m);
+    let gs = gene_subset(&m);
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..10 {
+        seen.insert(format!(
+            "{:?}{:?}{:?}{:?}",
+            fba(&m, o).fluxes,
+            fbc_core_algorithms::fva(&m, o, 1.0, &rs)
+                .iter()
+                .map(|r| (r.minimum, r.maximum, r.flux))
+                .collect::<Vec<_>>(),
+            reaction_deletion(&m, o, &rs)
+                .iter()
+                .map(|r| r.value)
+                .collect::<Vec<_>>(),
+            gene_deletion(&m, o, &gs)
+                .iter()
+                .map(|r| r.value)
+                .collect::<Vec<_>>(),
+        ));
+    }
+    assert_eq!(seen.len(), 1, "the light subset is not reproducible");
 }

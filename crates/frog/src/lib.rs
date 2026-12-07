@@ -7,7 +7,15 @@
 //!
 //! The FROG `StatusCode` has exactly two values. Every outcome that is not optimal - infeasible,
 //! unbounded, a limit, numerical trouble - is reported as `infeasible` with an empty value, and
-//! no third status is invented. What really happened belongs in a log and in the `fbc-core` API.
+//! no third status is invented.
+//!
+//! That collapse loses information the specification asks to keep: which of those it really was,
+//! and the certificate when there is one. [`tables`] discards it, and **this crate has no log**:
+//! a library that picks a logging sink picks it for every caller, so the sink belongs to the
+//! command line and the bindings rather than here. What is not lost is the way to get it - the
+//! functions of `fbc-core-algorithms` return [`Status`] itself, whose `Other` variant carries
+//! the solver's own message, and `Lp::certify_infeasible` gives the Farkas multipliers. A
+//! caller that needs the distinction calls those instead of [`tables`].
 
 use fbc_core_algorithms::{Status, fba_all, fva, gene_deletion, reaction_deletion};
 use fbc_core_model::FbcModel;

@@ -77,6 +77,26 @@ fn a_warm_started_solve_gives_the_same_answer_as_a_cold_one() {
 }
 
 #[test]
+fn ten_solves_of_a_duplicated_objective_term_keep_the_last_coefficient() {
+    // two fluxObjective elements naming one reaction is legal SBML (libsbml reports no error)
+    // and cobrapy keeps the last coefficient rather than summing them. fbc-core matches cobrapy
+    // deliberately: summing, which is what the fbc specification's semantics would give, would
+    // double the objective and break the comparison that is the point of this engine
+    let m = model();
+    let mut lp = Lp::new(&m);
+    let i = m.reaction_index("R_BIOMASS_Ecoli_core_w_GAM").unwrap();
+    lp.set_objective(&[(i, 1.0), (i, 1.0)], true);
+    let doubled = lp.solve(None).objective.unwrap();
+    lp.set_objective(&[(i, 1.0)], true);
+    let single = lp.solve(None).objective.unwrap();
+    assert!(
+        (doubled - single).abs() < 1e-9,
+        "{doubled} against {single}"
+    );
+    assert!((single - 0.8739215069684303).abs() < 1e-9);
+}
+
+#[test]
 fn ten_solves_give_bit_identical_fluxes() {
     let (_, lp) = wild_type();
     let mut all = std::collections::BTreeSet::new();
@@ -112,18 +132,26 @@ fn a_held_objective_row_below_the_optimum_constrains_nothing_above_it() {
 
 #[test]
 fn an_unbounded_problem_reports_unbounded() {
-    // one free variable in no row, maximised: nothing holds it back
+    // freeing one reaction is not enough: every reaction sits in a species row, so the steady
+    // state still bounds it. With every bound free, nothing holds the objective back at all
     let (m, mut lp) = wild_type();
+    for i in 0..m.reactions.len() {
+        lp.set_bounds(i, (f64::NEG_INFINITY, f64::INFINITY));
+    }
     let i = m.reaction_index("R_EX_glc__D_e").unwrap();
-    lp.set_bounds(i, (f64::NEG_INFINITY, f64::INFINITY));
     lp.set_objective(&[(i, 1.0)], true);
-    let s = lp.solve(None);
-    assert!(
-        matches!(s.status, Status::Unbounded | Status::Optimal),
-        "{:?}",
-        s.status
-    );
-    let _ = m;
+    assert_eq!(lp.solve(None).status, Status::Unbounded);
+}
+
+#[test]
+fn the_multipliers_of_a_certificate_count_the_rows_of_the_program() {
+    // the program carries one row per species of the model and one more: the row that holds the
+    // objective for flux variability, which exists from the start because feasible 0.4 cannot
+    // remove a constraint. A reader of the certificate needs to know the last entry is that row
+    // and not a species, which is where the spike's "73 multipliers for 72 species" came from
+    let (m, lp) = atpm_500();
+    let farkas = lp.certify_infeasible().unwrap();
+    assert_eq!(farkas.len(), m.species.len() + 1);
 }
 
 #[test]
