@@ -10,8 +10,10 @@
 //! identical indices and a run is reproducible.
 
 mod bounds;
+mod gpr;
 mod stoichiometry;
 
+pub use gpr::active;
 pub use stoichiometry::Stoichiometry;
 
 use sbmlsim_sbml::{Gpr, Model, ObjectiveKind, VariableType};
