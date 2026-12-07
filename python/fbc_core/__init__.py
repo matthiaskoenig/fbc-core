@@ -20,9 +20,8 @@ Example:
 from __future__ import annotations
 
 import json
-from typing import Any
-
 from importlib.metadata import PackageNotFoundError, version
+from typing import Any
 
 from fbc_core import _core
 
@@ -40,7 +39,9 @@ __all__ = [
 #: The version of the engine's JSON contract, which every answer carries.
 try:
     __version__: str = version("fbc_core")
-except PackageNotFoundError:  # pragma: no cover - only when run from a source tree uninstalled
+except (
+    PackageNotFoundError
+):  # pragma: no cover - only when run from a source tree uninstalled
     __version__ = "0.0.0"
 """The version of this package, which a FROG report names as the software it came from."""
 
