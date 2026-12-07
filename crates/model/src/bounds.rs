@@ -42,6 +42,13 @@ pub(crate) fn resolve(model: &Model, strict: bool) -> Result<(Vec<f64>, Vec<f64>
 
 /// One bound: the value of the parameter it names, or `absent` when it names none and the model
 /// is not strict.
+///
+/// `absent` is both the value an unnamed bound takes and the only infinity this bound may hold.
+/// That is not a coincidence: the strict restrictions of fbc V2 say a `lowerFluxBound` may not
+/// point to a parameter whose value is `INF`, and an `upperFluxBound` may not point to one whose
+/// value is `-INF`, which leaves each direction exactly the infinity that leaves it unbounded -
+/// the same thing an absent bound means. `NaN` is never a bound, and neither is a parameter with
+/// no value at all, because the specification requires the value attribute to be set.
 fn bound(
     model: &Model,
     reaction: &str,
@@ -73,7 +80,7 @@ fn bound(
         });
     }
     match p.value {
-        Some(v) if v.is_finite() => Ok(v),
+        Some(v) if v.is_finite() || v == absent => Ok(v),
         _ => Err(ModelError::NonFiniteBound {
             reaction: reaction.to_string(),
             parameter: id.to_string(),

@@ -23,6 +23,9 @@ fn run_json(py: Python<'_>, model_text: &str, request_json: &str) -> String {
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", fbc_core_abi::ABI_VERSION)?;
+    // a FROG report names the solver and its version; both are fixed when this module is built
+    m.add("SOLVER", env!("FBC_CORE_SOLVER"))?;
+    m.add("SOLVER_VERSION", env!("FBC_CORE_SOLVER_VERSION"))?;
     m.add_function(wrap_pyfunction!(run_json, m)?)?;
     Ok(())
 }

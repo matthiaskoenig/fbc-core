@@ -21,3 +21,6 @@ __pycache__/
 /docs/demo/e_coli_core.xml
 /js/test-results/
 /js/playwright-report/
+
+# copied from the repository root by js/build.mjs, so npm can show it
+/js/LICENSE

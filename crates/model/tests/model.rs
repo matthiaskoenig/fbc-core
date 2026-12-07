@@ -159,6 +159,45 @@ fn a_non_finite_bound_is_refused() {
 }
 
 #[test]
+fn an_infinity_which_leaves_its_own_direction_unbounded_is_a_bound() {
+    // The strict restrictions of fbc V2 name exactly two infinities as illegal: a
+    // lowerFluxBound may not point to a parameter whose value is INF, and an upperFluxBound
+    // may not point to one whose value is -INF. That leaves -INF a legal lower bound and INF
+    // a legal upper one, which is also what an ABSENT bound already means here - so refusing
+    // the explicit form gave one meaning two different answers, and refused models that real
+    // tools write.
+    let params = r#"<parameter id="lb" value="-INF" constant="true"/>
+    <parameter id="ub" value="INF" constant="true"/>"#;
+    let m = from_str(&doc(true, params, NAMES_BOTH, OBJ)).expect("the bounds are legal");
+    assert_eq!((m.lower[0], m.upper[0]), (f64::NEG_INFINITY, f64::INFINITY));
+}
+
+#[test]
+fn an_infinity_pointing_the_wrong_way_is_refused() {
+    // the two the specification names, each tested in the direction it is illegal in
+    for (params, bad) in [
+        (
+            r#"<parameter id="lb" value="INF" constant="true"/>
+    <parameter id="ub" value="INF" constant="true"/>"#,
+            "lb",
+        ),
+        (
+            r#"<parameter id="lb" value="-INF" constant="true"/>
+    <parameter id="ub" value="-INF" constant="true"/>"#,
+            "ub",
+        ),
+    ] {
+        assert!(
+            matches!(
+                from_str(&doc(true, params, NAMES_BOTH, OBJ)).unwrap_err(),
+                ModelError::NonFiniteBound { ref parameter, .. } if parameter == bad
+            ),
+            "{bad} was accepted"
+        );
+    }
+}
+
+#[test]
 fn a_quadratic_flux_objective_is_refused() {
     // the reader gives VariableType::Quadratic; the flux analyses are linear, so the model is
     // read and the analysis refused

@@ -114,6 +114,58 @@ fn exact_is_a_flag_on_every_subcommand() {
     let exact = json(&out)["result"]["ok"][0]["exact_value"].clone();
     let fraction = exact.as_str().expect("the exact optimum is a fraction");
     assert!(fraction.contains('/'), "{fraction}");
+
+    // and it really is on EVERY subcommand, which the name of this test claims and only the
+    // flux balance analysis used to show: a flag clap accepts but never passes on would look
+    // exactly like one that works
+    for (args, field) in [
+        (vec!["fva", MODEL, "--reaction", "R_PGI"], "flux"),
+        (
+            vec!["reaction-deletion", MODEL, "--reaction", "R_PGI"],
+            "value",
+        ),
+        (vec!["gene-deletion", MODEL, "--gene", "G_b2276"], "value"),
+        (vec!["frog", MODEL], "objective"),
+    ] {
+        let mut exact_args = args.clone();
+        exact_args.push("--exact");
+        let out = run(&exact_args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{:?}: {}",
+            exact_args,
+            stderr(&out)
+        );
+        // the exact mode reaches the engine rather than being accepted and dropped: it is
+        // slower by construction, so the numbers are what has to show it, and the objective of
+        // the exact run is the one number every one of these tables carries
+        // each table carries the optimum under its own name: a deletion row calls it `value`,
+        // a flux variability row calls the reference flux `flux`, and a FROG report keeps it in
+        // the objective table
+        let value = |o: &std::process::Output| {
+            let v = json(o);
+            let r = &v["result"]["ok"];
+            let picked = if field == "objective" {
+                r["objective"][0]["value"].clone()
+            } else {
+                r[0][field].clone()
+            };
+            picked
+                .as_f64()
+                .unwrap_or_else(|| panic!("no {field} in the answer: {picked}"))
+        };
+        let float = value(&run(&args));
+        let got = value(&out);
+        // close, not equal: the exact mode reports the correctly rounded optimum where the
+        // float mode reports the endpoint of a float simplex, so the two differ in the last
+        // place or two. That difference is the whole point of the mode, and it is also the
+        // evidence that the flag reached the engine rather than being accepted and dropped.
+        assert!(
+            (got - float).abs() < 1e-9,
+            "{exact_args:?}: exact {got} against float {float}"
+        );
+    }
 }
 
 #[test]

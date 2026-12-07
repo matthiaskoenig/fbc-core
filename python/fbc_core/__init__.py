@@ -20,13 +20,17 @@ Example:
 from __future__ import annotations
 
 import json
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 from fbc_core import _core
 
 __all__ = [
     "ABI_VERSION",
+    "SOLVER",
+    "SOLVER_VERSION",
     "FbcCoreError",
+    "__version__",
     "fba",
     "frog",
     "fva",
@@ -35,7 +39,21 @@ __all__ = [
 ]
 
 #: The version of the engine's JSON contract, which every answer carries.
+try:
+    __version__: str = version("fbc_core")
+except (
+    PackageNotFoundError
+):  # pragma: no cover - only when run from a source tree uninstalled
+    __version__ = "0.0.0"
+"""The version of this package, which a FROG report names as the software it came from."""
+
 ABI_VERSION: int = _core.ABI_VERSION
+
+SOLVER: str = _core.SOLVER
+"""The linear programming solver compiled into this package."""
+
+SOLVER_VERSION: str = _core.SOLVER_VERSION
+"""Its version, fixed when this package was built, because it is linked in rather than installed."""
 
 #: One row of a table, as the engine writes it.
 type Row = dict[str, Any]
