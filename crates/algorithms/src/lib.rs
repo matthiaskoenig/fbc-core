@@ -5,6 +5,8 @@
 //! `fbc-core-lp`, whose [`Status`] and [`Basis`] they pass through.
 
 mod fba;
+mod fva;
 
 pub use fba::{FbaResult, fba, fba_all};
 pub use fbc_core_lp::{Basis, Status};
+pub use fva::{FvaRow, fva, row_status};
