@@ -59,9 +59,9 @@ pub enum ModelError {
         /// The parameter it names.
         parameter: String,
     },
-    /// A flux bound names a parameter with no value, or with a value which is not finite.
+    /// A flux bound names a parameter with no value, or with a value it cannot take.
     #[error(
-        "the flux bound of reaction {reaction} names the parameter {parameter}, whose value is not a finite number"
+        "the flux bound of reaction {reaction} names the parameter {parameter}, whose value cannot be that bound: a lower bound is a number or -INF, an upper bound a number or INF, and neither is NaN"
     )]
     NonFiniteBound {
         /// The reaction.
