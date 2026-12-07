@@ -12,6 +12,12 @@ these signatures move.
 ABI_VERSION: int
 """The version of the JSON contract this module speaks."""
 
+SOLVER: str
+"""The linear programming solver compiled in."""
+
+SOLVER_VERSION: str
+"""Its resolved version, read from the workspace lock file when this module was built."""
+
 def run_json(model_text: str, request_json: str) -> str:
     """Answers one request about one SBML document.
 

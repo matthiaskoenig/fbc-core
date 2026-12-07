@@ -74,3 +74,15 @@ def test_the_package_reports_its_version() -> None:
     of this package cannot fill that in without asking the package what it is.
     """
     assert re.fullmatch(r"\d+\.\d+\.\d+.*", fbc_core.__version__), fbc_core.__version__
+
+
+def test_the_package_names_its_solver_and_its_version() -> None:
+    """A FROG report names the solver too, and the field is required to be present.
+
+    `feasible` is linked into this wheel rather than installed beside it, so nothing at run
+    time can be asked what version it is: it is read from the lock file at build time.
+    """
+    assert fbc_core.SOLVER == "feasible"
+    assert re.fullmatch(r"\d+\.\d+\.\d+.*", fbc_core.SOLVER_VERSION), (
+        fbc_core.SOLVER_VERSION
+    )
