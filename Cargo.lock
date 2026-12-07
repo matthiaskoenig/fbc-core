@@ -417,6 +417,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fbc-core-abi"
+version = "0.1.0"
+dependencies = [
+ "fbc-core-algorithms",
+ "fbc-core-frog",
+ "fbc-core-model",
+ "sbmlsim-sbml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fbc-core-algorithms"
 version = "0.1.0"
 dependencies = [
@@ -455,6 +467,7 @@ dependencies = [
  "feasible",
  "num-rational",
  "sbmlsim-sbml",
+ "serde",
 ]
 
 [[package]]

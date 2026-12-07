@@ -1,0 +1,15 @@
+[package]
+name = "fbc-core-abi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "The JSON contract of fbc-core, shared by the command line, the Python bindings and the wasm module"
+
+[dependencies]
+fbc-core-algorithms = { path = "../algorithms", version = "0.1" }
+fbc-core-frog = { path = "../frog", version = "0.1" }
+fbc-core-model = { path = "../model", version = "0.1" }
+sbmlsim-sbml.workspace = true
+serde.workspace = true
+serde_json.workspace = true

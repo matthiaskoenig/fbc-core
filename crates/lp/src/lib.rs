@@ -21,7 +21,8 @@ mod exact;
 /// `Float` is the default and is what every FROG report is compared against; `Exact` solves the
 /// same program in rational arithmetic, which is slower and reproducible to the bit. See
 /// [`exact`] for what the choice does and does not change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Floating point. The default.
     #[default]

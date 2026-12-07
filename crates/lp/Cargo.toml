@@ -10,6 +10,7 @@ description = "The flux balance linear program of fbc-core, over the pure-Rust s
 [dependencies]
 fbc-core-model = { path = "../model", version = "0.1.0" }
 feasible.workspace = true
+serde = { workspace = true }
 num-rational = { version = "0.4", default-features = false, features = ["num-bigint"] }
 
 [dev-dependencies]
