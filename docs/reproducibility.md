@@ -22,11 +22,17 @@ reports today and what the comparison against cobrapy is against.
 What it buys is that every number is the correctly rounded value of the optimum the solver
 reached, rather than the endpoint of a float simplex.
 
-**It costs 1.58x the float mode** - 977 µs against 620 µs for a flux balance analysis, measured
+**It costs 1.57x the float mode** - 1.29 ms against 822 µs for a flux balance analysis, measured
 in one run so the ratio is comparable - not the orders of magnitude rational arithmetic usually
 implies. `feasible` solves in floating point and then repairs and certifies the result in
 rationals, so the exact mode pays for the certification, not for a rational simplex. A whole
-four-table FROG report of `e_coli_core` is exact in about 2.5 seconds.
+four-table FROG report of `e_coli_core` is exact in **0.11 s**.
+
+That last figure was 0.69 s until the exact path was given the basis of its own first solve to
+start from. Every solve of a report is the same program with one coefficient changed, so the
+previous solve's basis is nearly the answer; starting cold instead was costing six sevenths of
+the run. The numbers it reports did not move, because a starting basis changes where the solver
+begins and not where it arrives.
 
 The tables keep exactly the shape the float mode gives them. The rational itself is reported in
 one added field, `exact_value`, as a `"numerator/denominator"` string.

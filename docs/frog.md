@@ -74,6 +74,24 @@ text, so a caller that runs four algorithms pays the reading four times.
 several analyses of one model would want a handle to a model already read, and the contract
 deliberately has none: a handle is state, and state is how two runs stop agreeing.
 
+## A genome scale model
+
+`e_coli_core` is 95 reactions. A published genome scale reconstruction is an order of magnitude
+larger, and a FROG report of one is where the cost actually lives: `iJR904`, at 1075 reactions
+and 904 genes, is about four thousand solves of one linear program.
+
+That report takes **two to three minutes** on a desktop with twenty hardware threads, in 67 MB
+of memory, and it took **22 minutes** before the work described in
+[reproducibility](reproducibility.md): the rows of the three per-reaction and per-gene tables
+are solved at once on a native build, and presolve no longer re-runs on a solve that starts from
+a basis. The run to run spread is wide, 145 s to 176 s across three runs of the same binary on
+the same machine, because twenty workers competing for memory bandwidth is not a quiet
+measurement. Treat it as a factor of eight, not as a number.
+
+The browser keeps one worker, by choice: threads there would mean shared memory, a worker pool
+and a bootstrap fetch, which trades the property the engine exists for against a speedup on a
+machine that usually has one core to spare.
+
 ## The status of a row
 
 `status` is `optimal` or `infeasible`, and it is the specification's **compound** rule rather

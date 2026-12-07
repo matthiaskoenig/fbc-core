@@ -20,7 +20,12 @@ Switch your network off and reload: it keeps working.
 | | in the browser | natively |
 |---|---|---|
 | the light benchmark | 13.2 ms | 8.97 ms |
-| the whole four-table FROG report of `e_coli_core` | 102 ms | |
+| the whole four-table FROG report of `e_coli_core` | the page reports it | 30 ms |
+
+The page times its own run on the machine it is open on and shows the figure, which is a better
+answer than a number from ours. The report got about twice as fast when presolve stopped
+re-running on solves that start from a basis, and the browser figure above was measured before
+that, so it is left to the page rather than restated here.
 
 The module is 3.06 MB, 977 kB gzipped. That is the whole download: a person checking a model
 needs a page, not an account on a service.
