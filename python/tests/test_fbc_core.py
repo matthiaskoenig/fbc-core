@@ -1,0 +1,66 @@
+"""The Python surface of fbc-core, as a caller uses it."""
+
+import pathlib
+import sys
+
+import fbc_core
+import pytest
+
+DATA = pathlib.Path(__file__).resolve().parents[2] / "crates/model/tests/data"
+
+
+@pytest.fixture
+def model_text() -> str:
+    return (DATA / "e_coli_core.xml").read_text()
+
+
+@pytest.fixture
+def fbc_v1_text() -> str:
+    return (DATA / "fbc_v1.xml").read_text()
+
+
+def test_the_growth_rate_matches_cobrapy(model_text):
+    assert abs(fbc_core.fba(model_text)[0]["value"] - 0.8739215069684303) < 1e-9
+
+
+def test_the_frog_tables_have_a_row_per_objective_reaction_and_gene(model_text):
+    t = fbc_core.frog(model_text)
+    assert len(t["objective"]) == 1
+    assert len(t["fva"]) == 95
+    assert len(t["reaction_deletion"]) == 95
+    assert len(t["gene_deletion"]) == 137
+
+
+def test_the_regression_of_issue_108_cannot_recur(model_text):
+    # a gene in no association knocks out nothing, so its row carries the wild type's value
+    # rather than being reported as a lethal deletion
+    wild = fbc_core.fba(model_text)[0]["value"]
+    rows = fbc_core.gene_deletion(model_text, genes=["G_b2276", "G_b0008"])
+    g = {r["id"]: r["value"] for r in rows}
+    assert g["G_b2276"] < 0.5
+    assert abs(g["G_b0008"] - wild) < 1e-9
+
+
+def test_an_unknown_reaction_raises_rather_than_aborting(model_text):
+    # Review Focus 1: a panic here would abort the interpreter, so a bad name has to be an
+    # exception the caller can catch
+    with pytest.raises(fbc_core.FbcCoreError, match="R_nope"):
+        fbc_core.fva(model_text, reactions=["R_nope"])
+
+
+def test_a_model_the_reader_refuses_raises_with_its_message(fbc_v1_text):
+    with pytest.raises(fbc_core.FbcCoreError, match="fbc"):
+        fbc_core.fba(fbc_v1_text)
+
+
+def test_the_exact_mode_is_asked_for_and_reports_a_fraction(model_text):
+    assert fbc_core.fba(model_text)[0]["exact_value"] is None
+    exact = fbc_core.fba(model_text, mode="exact")[0]
+    assert "/" in exact["exact_value"]
+    assert abs(exact["value"] - 0.8739215069684303) < 1e-9
+
+
+def test_the_wheel_is_abi3():
+    # the extension carries no CPython version tag, so one wheel serves every supported version
+    name = pathlib.Path(fbc_core._core.__file__).name
+    assert "abi3" in name or sys.platform == "win32", name

@@ -53,9 +53,12 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
-      - run: cargo clippy --all-targets --all-features --target wasm32-wasip1 -- -D warnings
-      - run: cargo test --all-features --target wasm32-wasip1
-      - run: cargo build --all-features --target wasm32-unknown-unknown
+      # every crate but the python extension, which is a CPython extension module by
+      # definition: pyo3 links against an interpreter, and no wasm target has one. The browser
+      # is served by crates/wasm, which is in these runs.
+      - run: cargo clippy --all-targets --all-features --workspace --exclude fbc-core-python --target wasm32-wasip1 -- -D warnings
+      - run: cargo test --all-features --workspace --exclude fbc-core-python --target wasm32-wasip1
+      - run: cargo build --all-features --workspace --exclude fbc-core-python --target wasm32-unknown-unknown
       # the spec asks for the light benchmark on every commit; one sample is enough to
       # show it still runs, and the numbers live in README.md
       - run: cargo bench -p fbc-core-bench --bench light -- --warm-up-time 1 --measurement-time 1
