@@ -1,6 +1,7 @@
 """The Python surface of fbc-core, as a caller uses it."""
 
 import pathlib
+import re
 import sys
 
 import fbc_core
@@ -64,3 +65,12 @@ def test_the_wheel_is_abi3():
     # the extension carries no CPython version tag, so one wheel serves every supported version
     name = pathlib.Path(fbc_core._core.__file__).name
     assert "abi3" in name or sys.platform == "win32", name
+
+
+def test_the_package_reports_its_version() -> None:
+    """A tool which writes its name into a report needs its version too.
+
+    FROG metadata names the software that produced a report and its version, so a consumer
+    of this package cannot fill that in without asking the package what it is.
+    """
+    assert re.fullmatch(r"\d+\.\d+\.\d+.*", fbc_core.__version__), fbc_core.__version__
