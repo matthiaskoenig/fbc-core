@@ -1,0 +1,19 @@
+[package]
+name = "fbc-core-wasm"
+version.workspace = true
+edition.workspace = true
+publish = false
+license.workspace = true
+authors.workspace = true
+description = "The fbc-core module for a browser: the FROG algorithms behind a C ABI"
+repository.workspace = true
+
+[lib]
+name = "fbc_core_wasm"
+# cdylib is the module a page loads, rlib is the same code under `cargo test`, so the pointer
+# handling is exercised natively as well as in wasm
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fbc-core-abi = { path = "../abi", version = "0.1" }
+serde_json.workspace = true
