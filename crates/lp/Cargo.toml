@@ -1,0 +1,15 @@
+[package]
+name = "fbc-core-lp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The flux balance linear program of fbc-core, over the pure-Rust solver feasible"
+
+[dependencies]
+fbc-core-model = { path = "../model", version = "0.1.0" }
+feasible.workspace = true
+
+[dev-dependencies]
+sbmlsim-sbml.workspace = true

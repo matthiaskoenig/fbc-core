@@ -1,0 +1,12 @@
+[package]
+name = "fbc-core-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The flux balance constraints model of fbc-core: stoichiometry, bounds and gene associations"
+
+[dependencies]
+sbmlsim-sbml.workspace = true
+thiserror.workspace = true
