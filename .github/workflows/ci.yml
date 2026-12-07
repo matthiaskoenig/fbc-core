@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          # the toolchain and the targets of rust-toolchain.toml; the browser is a hard
+          # requirement, so wasm32 is linted and tested on every commit, not at release time
+          toolchain: "1.100.0"
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown, wasm32-wasip1
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all-features
+      - run: cargo clippy --all-targets --target wasm32-wasip1 -- -D warnings
+      - run: cargo test --target wasm32-wasip1
+      - run: cargo build --target wasm32-unknown-unknown
