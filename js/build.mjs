@@ -46,6 +46,11 @@ copyFileSync(built, destination);
 const { size } = statSync(destination);
 console.log(`js/${AS}: ${size} bytes (${(size / 1048576).toFixed(2)} MiB)`);
 
+// the license npm shows beside the package: npm always includes a LICENSE from the package
+// root, and the one source of truth for it is the repository's own
+copyFileSync(path.join(HERE, "..", "LICENSE"), path.join(HERE, "LICENSE"));
+console.log("js/LICENSE: copied from the repository root");
+
 mkdirSync(DEMO, { recursive: true });
 for (const [from, to] of [
   [destination, AS],

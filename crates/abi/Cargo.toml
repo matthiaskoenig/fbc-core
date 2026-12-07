@@ -3,6 +3,7 @@ name = "fbc-core-abi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 authors.workspace = true
 description = "The JSON contract of fbc-core, shared by the command line, the Python bindings and the wasm module"
 

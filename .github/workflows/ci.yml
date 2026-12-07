@@ -14,7 +14,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           # the toolchain and the targets of rust-toolchain.toml; the browser is a hard
@@ -83,7 +83,7 @@ jobs:
         working-directory: js
 
       # the python bindings, built by maturin and tested the way a caller uses them
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10
       - run: uv run --group dev ruff check python/
       - run: uv run --group dev ruff format --check python/
       - run: uv run --group dev pytest python/tests -q

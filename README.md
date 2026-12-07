@@ -118,7 +118,7 @@ network, a file or a clock, because there is nothing for it to call.
 
 | | native | wasmtime | Chromium | cobrapy with GLPK, warm |
 |---|---|---|---|---|
-| reading the document | 4.08 ms | | 6.0 ms | |
+| reading the document, and building the model from it | 4.15 ms | | 6.0 ms | |
 | flux balance analysis | 0.75 ms | 1.02 ms | 1.5 ms | 0.45 ms |
 | flux variability, 10 reactions | 4.43 ms | | 7.0 ms | 2.84 ms |
 | reaction deletion, 10 | 1.83 ms | | 2.4 ms | 1.61 ms |
@@ -129,6 +129,13 @@ Chromium 143, the best of five runs after one to warm the engine, the median of 
 the browser column is net of reading the document, which every call pays because the contract is
 text in and text out. The whole four-table FROG report of `e_coli_core` takes **102 ms** in the
 page, reading the document included.
+
+The first row is the one place the two columns are measured differently, so what each one is
+belongs here rather than in a footnote. The native figure is the SBML read, 4.08 ms, plus
+building the model from it, 75 µs; the browser figure is the cost of a whole call which fails
+immediately after that work, which is the only way a page can see it from outside. The gap
+between them is the round trip through the module's memory. Neither includes building the linear
+program, which is 34 µs.
 
 **The browser and wasmtime are the same speed here**, 13.2 ms against 13.34 ms, both about
 1.47x native. The stage 0 spike reported 2.3x, and the difference is the native baseline rather

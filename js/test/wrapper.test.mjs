@@ -110,3 +110,34 @@ test("the module loads from a file path as a string", async () => {
   const core = await load(new URL("../fbc_core.wasm", import.meta.url).href);
   assert.equal((await core.frog(modelText())).fva.length, 95);
 });
+
+test("a caller in JavaScript can ask for the exact rational mode", async () => {
+  // mode: "exact" was reachable from the command line and from Python and pinned by a test in
+  // both, but nothing here passed it, so the one surface the browser requirement rests on was
+  // the one surface where the alternative mode was never exercised
+  const core = await load(wasmBytes());
+  const exact = await core.fba(modelText(), { mode: "exact" });
+  assert.equal(typeof exact[0].exact_value, "string");
+  assert.match(exact[0].exact_value, /^-?\d+\/\d+$/);
+  // the f64 the rational rounds to is the same number the float mode reports
+  assert.ok(Math.abs(exact[0].value - GROWTH) < 1e-9, `${exact[0].value}`);
+
+  const float = await core.fba(modelText());
+  assert.equal(float[0].exact_value, null);
+});
+
+test("every method takes the exact mode, and the tables keep their shape", async () => {
+  const core = await load(wasmBytes());
+  const text = modelText();
+  const fva = await core.fva(text, { mode: "exact", reactions: ["R_PGI"] });
+  assert.equal(fva.length, 1);
+  assert.equal(fva[0].reaction, "R_PGI");
+  const rd = await core.reactionDeletion(text, { mode: "exact", reactions: ["R_PGI"] });
+  assert.equal(rd.length, 1);
+  const gd = await core.geneDeletion(text, { mode: "exact", genes: ["G_b2276"] });
+  assert.equal(gd.length, 1);
+  const tables = await core.frog(text, { mode: "exact" });
+  assert.equal(tables.fva.length, 95);
+  assert.equal(tables.gene_deletion.length, 137);
+  assert.equal(typeof tables.objective[0].value, "number");
+});
