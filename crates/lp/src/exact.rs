@@ -44,9 +44,11 @@ impl Lp {
                 } else {
                     Vec::new()
                 },
-                // `feasible` 0.4 reports no basis from an exact solve, so an exact loop cannot
-                // warm start at all: see the crate documentation
-                basis: None,
+                basis: if want.basis {
+                    Some(s.basis().clone())
+                } else {
+                    None
+                },
             },
             Ok(ExactOutcome::Infeasible(_)) => Solved::not_optimal(Status::Infeasible),
             Ok(ExactOutcome::Unbounded(_)) => Solved::not_optimal(Status::Unbounded),
