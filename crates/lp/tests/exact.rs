@@ -1,6 +1,6 @@
 //! The exact rational mode.
 
-use fbc_core_lp::{Lp, Mode, Status};
+use fbc_core_lp::{Lp, Mode, Status, Want};
 use fbc_core_model::FbcModel;
 
 const MODEL: &str = "../model/tests/data/e_coli_core.xml";
@@ -20,8 +20,8 @@ fn biomass(model: &FbcModel) -> Lp {
 fn the_exact_optimum_agrees_with_the_float_optimum() {
     let model = ecoli();
     let lp = biomass(&model);
-    let float = lp.solve_with(Mode::Float, None);
-    let exact = lp.solve_with(Mode::Exact, None);
+    let float = lp.solve_with(Mode::Float, None, Want::EVERYTHING);
+    let exact = lp.solve_with(Mode::Exact, None, Want::EVERYTHING);
     assert_eq!(exact.status, Status::Optimal);
     assert!(
         (exact.objective.unwrap() - float.objective.unwrap()).abs() < 1e-9,
@@ -35,7 +35,7 @@ fn the_exact_optimum_agrees_with_the_float_optimum() {
 fn the_exact_mode_reports_the_optimum_as_a_fraction() {
     let model = ecoli();
     let lp = biomass(&model);
-    let solved = lp.solve_with(Mode::Exact, None);
+    let solved = lp.solve_with(Mode::Exact, None, Want::EVERYTHING);
     let s = solved
         .exact_objective
         .expect("the exact mode reports a rational");
@@ -58,7 +58,11 @@ fn the_exact_mode_reports_the_optimum_as_a_fraction() {
 fn the_float_mode_reports_no_fraction() {
     let model = ecoli();
     let lp = biomass(&model);
-    assert!(lp.solve_with(Mode::Float, None).exact_objective.is_none());
+    assert!(
+        lp.solve_with(Mode::Float, None, Want::EVERYTHING)
+            .exact_objective
+            .is_none()
+    );
 }
 
 #[test]
@@ -67,7 +71,7 @@ fn solve_still_means_the_float_mode() {
     let model = ecoli();
     let lp = biomass(&model);
     let plain = lp.solve(None);
-    let float = lp.solve_with(Mode::Float, None);
+    let float = lp.solve_with(Mode::Float, None, Want::EVERYTHING);
     assert_eq!(
         plain.objective.unwrap().to_bits(),
         float.objective.unwrap().to_bits()
@@ -79,9 +83,9 @@ fn solve_still_means_the_float_mode() {
 fn ten_exact_solves_are_bit_identical() {
     let model = ecoli();
     let lp = biomass(&model);
-    let first = lp.solve_with(Mode::Exact, None);
+    let first = lp.solve_with(Mode::Exact, None, Want::EVERYTHING);
     for _ in 0..9 {
-        let again = lp.solve_with(Mode::Exact, None);
+        let again = lp.solve_with(Mode::Exact, None, Want::EVERYTHING);
         assert_eq!(
             again.objective.unwrap().to_bits(),
             first.objective.unwrap().to_bits()
@@ -99,8 +103,14 @@ fn an_infeasible_program_is_infeasible_in_the_exact_mode_too() {
     lp.set_bounds(glucose, (0.0, 0.0));
     let atpm = model.reaction_index("R_ATPM").unwrap();
     lp.set_bounds(atpm, (model.lower[atpm], model.lower[atpm]));
-    assert_eq!(lp.solve_with(Mode::Float, None).status, Status::Infeasible);
-    assert_eq!(lp.solve_with(Mode::Exact, None).status, Status::Infeasible);
+    assert_eq!(
+        lp.solve_with(Mode::Float, None, Want::EVERYTHING).status,
+        Status::Infeasible
+    );
+    assert_eq!(
+        lp.solve_with(Mode::Exact, None, Want::EVERYTHING).status,
+        Status::Infeasible
+    );
 }
 
 #[test]
@@ -111,7 +121,7 @@ fn the_fraction_is_rational_arithmetic_and_not_a_float_in_disguise() {
     // and without it every other test here would pass on a float wearing a fraction's clothes
     let model = ecoli();
     let lp = biomass(&model);
-    let solved = lp.solve_with(Mode::Exact, None);
+    let solved = lp.solve_with(Mode::Exact, None, Want::EVERYTHING);
     let s = solved.exact_objective.unwrap();
     let den: u128 = s
         .split_once('/')

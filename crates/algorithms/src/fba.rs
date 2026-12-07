@@ -1,6 +1,6 @@
 //! Flux balance analysis: maximise or minimise the flux objective at steady state.
 
-use fbc_core_lp::{Lp, Mode, Status};
+use fbc_core_lp::{Lp, Mode, Status, Want};
 use fbc_core_model::FbcModel;
 
 /// The outcome of a flux balance analysis of one objective.
@@ -65,7 +65,8 @@ fn solve_objective(
 ) -> (FbaResult, Option<fbc_core_lp::Basis>) {
     let o = &model.objectives[objective];
     lp.set_objective(&o.terms, o.maximize);
-    let s = lp.solve_with(mode, warm);
+    // a flux balance analysis reports the fluxes, and fba_all chains the basis along
+    let s = lp.solve_with(mode, warm, Want::EVERYTHING);
     (
         FbaResult {
             objective_id: o.id.clone(),

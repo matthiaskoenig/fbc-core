@@ -499,6 +499,7 @@ version = "0.1.1"
 dependencies = [
  "fbc-core-lp",
  "fbc-core-model",
+ "rayon",
  "sbmlsim-sbml",
 ]
 

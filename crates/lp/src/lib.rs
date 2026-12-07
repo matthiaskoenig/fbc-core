@@ -31,6 +31,42 @@ pub enum Mode {
     Exact,
 }
 
+/// What a solve is asked to report, beyond its status and its optimum.
+///
+/// The solver hands back the whole flux vector and the basis by reference, and turning either
+/// into something a caller can keep costs an allocation and a copy. A FROG report is mostly
+/// solves that need neither: every row of the flux variability table and of both deletion
+/// tables uses only the optimum, and a report of `iJR904` is about four thousand such solves.
+/// Copying a thousand fluxes into each of them, and cloning a basis for each of them, is tens
+/// of megabytes of work whose result is dropped on the next line.
+///
+/// So a caller says what it needs. The default is the optimum and nothing else.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Want {
+    /// The flux of every reaction.
+    pub fluxes: bool,
+    /// The basis, to warm start a later solve from.
+    pub basis: bool,
+}
+
+impl Want {
+    /// The optimum and the status, and nothing else. The default.
+    pub const OPTIMUM: Want = Want {
+        fluxes: false,
+        basis: false,
+    };
+    /// The basis as well, for the solve that a loop of solves starts from.
+    pub const BASIS: Want = Want {
+        fluxes: false,
+        basis: true,
+    };
+    /// Everything the solver knows.
+    pub const EVERYTHING: Want = Want {
+        fluxes: true,
+        basis: true,
+    };
+}
+
 /// What came of a solve.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -73,6 +109,12 @@ impl Solved {
 }
 
 /// The flux balance linear program of a model.
+///
+/// `Clone` is what makes a parallel loop possible: setting an objective or a bound takes
+/// `&mut self`, so two solves cannot share one program, but each worker can own a copy of a
+/// program that is already built and already holds its objective row. Cloning is per worker,
+/// not per solve.
+#[derive(Clone)]
 pub struct Lp {
     lp: FeasibleModel,
     vars: Vec<Var>,
@@ -86,11 +128,33 @@ pub struct Lp {
 }
 
 /// The settings every solve uses. See the module documentation for why they are these.
-fn options() -> Options {
-    Options::default()
+///
+/// `presolve` is the one setting that depends on the solve rather than being fixed, and it is
+/// the difference between a report of a genome scale model taking minutes and taking twenty
+/// of them. Presolve simplifies the problem before the simplex sees it, which earns its cost
+/// on a problem the solver has not met. In a FROG report the solver meets the same matrix four
+/// thousand times with one objective coefficient or one bound changed, and pays for presolving
+/// all 1075 columns of `iJR904` again every time: it was 92% of the cost of a warm solve, 610 ms
+/// of 664.
+///
+/// So a solve that starts from a basis - which is every solve in a loop - does not presolve, and
+/// a cold solve does. The cost is accuracy in the last bits, and the division is drawn where
+/// that matters: measured against the exact optimum of `e_coli_core`, presolving puts the
+/// optimum 0.88 units in the last place from the truth and not presolving puts it 4.12. The
+/// objective table's value is the number every comparison of two FROG reports starts from and
+/// is held bit for bit between builds, so it comes from a cold solve and still presolves. The
+/// flux variability bounds and the deletion values come from the loops, and are compared at
+/// 1e-6 - eight orders of magnitude away from four units in the last place.
+fn options(warm: Option<&Basis>) -> Options {
+    let base = Options::default()
         .method(Method::Auto)
         .threads(1)
         .concurrent(false)
+        .presolve(warm.is_none());
+    match warm {
+        Some(b) => base.warm_start(b.clone()),
+        None => base,
+    }
 }
 
 impl Lp {
@@ -164,31 +228,35 @@ impl Lp {
         self.lp.set_constr_bounds(self.held, bounds);
     }
 
-    /// Solves, optionally starting from a basis.
+    /// Solves, optionally starting from a basis, and reports everything.
+    ///
+    /// This is [`Lp::solve_with`] with [`Mode::Float`] and [`Want::EVERYTHING`]. A solve in a
+    /// loop should ask for less; see [`Want`].
     pub fn solve(&self, warm: Option<&Basis>) -> Solved {
-        self.solve_with(Mode::Float, warm)
+        self.solve_with(Mode::Float, warm, Want::EVERYTHING)
     }
 
-    /// Solves in the given arithmetic. [`Lp::solve`] is this with [`Mode::Float`].
-    pub fn solve_with(&self, mode: Mode, warm: Option<&Basis>) -> Solved {
+    /// Solves in the given arithmetic, reporting what `want` asks for.
+    pub fn solve_with(&self, mode: Mode, warm: Option<&Basis>, want: Want) -> Solved {
         match mode {
-            Mode::Float => self.solve_float(warm),
-            Mode::Exact => self.solve_exact(warm),
+            Mode::Float => self.solve_float(warm, want),
+            Mode::Exact => self.solve_exact(warm, want),
         }
     }
 
-    fn solve_float(&self, warm: Option<&Basis>) -> Solved {
-        let opts = match warm {
-            Some(b) => options().warm_start(b.clone()),
-            None => options(),
-        };
+    fn solve_float(&self, warm: Option<&Basis>, want: Want) -> Solved {
+        let opts = options(warm);
         match self.lp.solve(&opts) {
             Ok(Outcome::Optimal(s)) => Solved {
                 status: Status::Optimal,
                 objective: Some(s.objective()),
                 exact_objective: None,
-                fluxes: s.values().to_vec(),
-                basis: s.basis().cloned(),
+                fluxes: if want.fluxes {
+                    s.values().to_vec()
+                } else {
+                    Vec::new()
+                },
+                basis: if want.basis { s.basis().cloned() } else { None },
             },
             Ok(Outcome::Infeasible) => Solved::not_optimal(Status::Infeasible),
             Ok(Outcome::Unbounded) => Solved::not_optimal(Status::Unbounded),
@@ -205,7 +273,7 @@ impl Lp {
     /// reports infeasibility without proving it. `None` means the exact solve did not find the
     /// problem infeasible, which includes an optimal one.
     pub fn certify_infeasible(&self) -> Option<Vec<String>> {
-        match self.lp.solve_exact(&options()) {
+        match self.lp.solve_exact(&options(None)) {
             Ok(feasible::ExactOutcome::Infeasible(c)) => {
                 Some(c.farkas().iter().map(|r| r.to_string()).collect())
             }

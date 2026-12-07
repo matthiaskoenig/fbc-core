@@ -18,7 +18,7 @@
 use feasible::exact::ExactOutcome;
 use num_rational::BigRational;
 
-use crate::{Lp, Mode, Solved, Status, options};
+use crate::{Lp, Mode, Solved, Status, Want, options};
 
 /// Renders a rational as `"numerator/denominator"`, which is exact and parses anywhere.
 fn fraction(r: &BigRational) -> String {
@@ -30,17 +30,22 @@ impl Lp {
     ///
     /// `Unbounded` carries a certificate here where the float path has nothing attached; it is
     /// not surfaced yet, because no caller of this crate asks for it.
-    pub(crate) fn solve_exact(&self, warm: Option<&crate::Basis>) -> Solved {
-        let opts = match warm {
-            Some(b) => options().warm_start(b.clone()),
-            None => options(),
-        };
+    pub(crate) fn solve_exact(&self, warm: Option<&crate::Basis>, want: Want) -> Solved {
+        let opts = options(warm);
         match self.lp.solve_exact(&opts) {
             Ok(ExactOutcome::Optimal(s)) => Solved {
                 status: Status::Optimal,
                 objective: Some(s.objective_f64()),
                 exact_objective: Some(fraction(s.objective())),
-                fluxes: s.values_f64(),
+                // every flux is a rational here, so not asking for them saves the conversion
+                // as well as the allocation
+                fluxes: if want.fluxes {
+                    s.values_f64()
+                } else {
+                    Vec::new()
+                },
+                // `feasible` 0.4 reports no basis from an exact solve, so an exact loop cannot
+                // warm start at all: see the crate documentation
                 basis: None,
             },
             Ok(ExactOutcome::Infeasible(_)) => Solved::not_optimal(Status::Infeasible),

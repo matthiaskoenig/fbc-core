@@ -7,6 +7,7 @@
 mod deletion;
 mod fba;
 mod fva;
+pub mod parallel;
 
 pub use deletion::{
     DeletionRow, gene_deletion, gene_deletion_with, reaction_deletion, reaction_deletion_with,

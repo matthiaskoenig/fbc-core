@@ -27,6 +27,8 @@ thiserror = "2"
 feasible = { version = "0.4", features = ["exact"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# independent solves at once, on native builds only: see crates/algorithms/src/parallel.rs
+rayon = "1.12"
 clap = { version = "4", features = ["derive"] }
 # the python extension: abi3 so that one wheel serves every supported interpreter
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312"] }

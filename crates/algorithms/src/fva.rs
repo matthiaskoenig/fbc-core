@@ -1,7 +1,7 @@
 //! Flux variability analysis: how far each flux can move while the objective stays at its
 //! optimum, or at a fraction of it.
 
-use fbc_core_lp::{Lp, Mode, Status};
+use fbc_core_lp::{Lp, Mode, Status, Want};
 use fbc_core_model::FbcModel;
 
 /// One reaction's row of the analysis.
@@ -75,7 +75,7 @@ pub fn fva_with(
     let o = &model.objectives[objective];
     let mut lp = Lp::new(model);
     lp.set_objective(&o.terms, o.maximize);
-    let optimum = lp.solve_with(mode, None);
+    let optimum = lp.solve_with(mode, None, Want::EVERYTHING);
 
     let Some(z) = optimum.objective else {
         // the objective did not solve, so there is no face to measure on
@@ -110,20 +110,23 @@ pub fn fva_with(
     };
     lp.hold_objective(&o.terms, bounds);
 
-    let mut rows = Vec::with_capacity(reactions.len());
-    for &i in reactions {
+    // One reaction's row. Nothing here reads or writes anything outside the program it is
+    // given, which is what lets the rows be computed in any order, or at once.
+    let row = |lp: &mut Lp, &i: &usize| {
         lp.set_objective(&[(i, 1.0)], false);
-        let min = lp.solve_with(mode, basis.as_ref());
+        let min = lp.solve_with(mode, basis.as_ref(), Want::OPTIMUM);
         lp.set_objective(&[(i, 1.0)], true);
-        let max = lp.solve_with(mode, basis.as_ref());
-        rows.push(FvaRow {
+        let max = lp.solve_with(mode, basis.as_ref(), Want::OPTIMUM);
+        FvaRow {
             reaction: model.reactions[i].clone(),
             flux: Some(optimum.fluxes[i]),
             status: row_status(&min.status, &max.status),
             minimum: min.objective,
             maximum: max.objective,
-        });
-    }
+        }
+    };
+
+    let rows = crate::parallel::map_rows(&mut lp, reactions, row);
 
     // Release the held row: it cannot be removed, only relaxed. Today this is belt and braces,
     // since the program is built in this function and dropped on return, so nothing can observe
