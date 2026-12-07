@@ -1,0 +1,47 @@
+{
+  "name": "fbc-core",
+  "version": "0.1.0",
+  "description": "FROG curation of SBML fbc models in a browser: flux balance analysis, flux variability, reaction and gene deletion, with no server behind it",
+  "keywords": [
+    "sbml",
+    "fbc",
+    "frog",
+    "flux-balance-analysis",
+    "systems-biology",
+    "webassembly",
+    "wasm",
+    "curation"
+  ],
+  "homepage": "https://github.com/matthiaskoenig/fbc-core",
+  "bugs": {
+    "url": "https://github.com/matthiaskoenig/fbc-core/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matthiaskoenig/fbc-core.git",
+    "directory": "js"
+  },
+  "author": "Matthias König",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./fbc-core.mjs",
+    "./fbc_core.wasm": "./fbc_core.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "fbc-core.mjs",
+    "fbc_core.wasm"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

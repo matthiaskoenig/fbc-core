@@ -11,3 +11,5 @@ __pycache__/
 # the lock of the dev tools only, as in sbmlsim-core: what a consumer of the wheel
 # resolves against is pyproject.toml, not this
 /uv.lock
+/js/fbc_core.wasm
+/js/node_modules/
