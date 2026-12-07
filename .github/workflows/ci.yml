@@ -20,7 +20,36 @@ jobs:
           toolchain: "1.100.0"
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown, wasm32-wasip1
+      # wasmtime runs the tests for wasm32-wasip1, which is how the browser requirement is
+      # checked on every commit rather than at release time. Pinned by version and sha256, the
+      # same version sbmlsim-core pins, so the two agree about what "the same numbers in wasm"
+      # was measured with
+      - name: Restore wasmtime
+        id: wasmtime
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/tools/wasmtime
+          key: wasmtime-${{ runner.os }}-${{ runner.arch }}-50.0.1
+      - name: Download wasmtime
+        if: steps.wasmtime.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/tools" && cd "$HOME/tools"
+          name="wasmtime-v50.0.1-x86_64-linux"
+          curl -sSLO --retry 3 "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/${name}.tar.xz"
+          echo "685466455dd42a14774a86c36c8f2e45cbb9bd6d92a850139315df60a75498a5  ${name}.tar.xz" | sha256sum -c -
+          tar xJf "${name}.tar.xz" && rm "${name}.tar.xz"
+          mv "${name}" wasmtime
+      - name: Save wasmtime
+        if: steps.wasmtime.outputs.cache-hit != 'true' && github.ref == 'refs/heads/develop'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/tools/wasmtime
+          key: ${{ steps.wasmtime.outputs.cache-primary-key }}
+      - run: echo "$HOME/tools/wasmtime" >> "$GITHUB_PATH"
+      - run: wasmtime --version
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
