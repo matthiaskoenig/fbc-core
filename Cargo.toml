@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/model"]
+members = ["crates/model", "crates/lp"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,3 +14,4 @@ repository = "https://github.com/matthiaskoenig/fbc-core"
 [workspace.dependencies]
 sbmlsim-sbml = "0.73"
 thiserror = "2"
+feasible = { version = "0.4", features = ["exact"] }
