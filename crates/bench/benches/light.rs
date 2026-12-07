@@ -39,6 +39,12 @@ criterion_main!(benches);
 /// program, so the constraint matrix is assembled four times rather than once.
 fn parts(c: &mut Criterion) {
     let m = model();
+    // the page calls the engine with the document as text, so it pays this on every call: the
+    // contract is stateless by design, and what that costs belongs beside the rest
+    c.bench_function("sbml_read", |b| {
+        let text = std::fs::read_to_string(fbc_core_bench::MODEL).unwrap();
+        b.iter(|| sbmlsim_sbml::read(&text).unwrap())
+    });
     c.bench_function("model_from_sbml", |b| {
         let text = std::fs::read_to_string(fbc_core_bench::MODEL).unwrap();
         let doc = sbmlsim_sbml::read(&text).unwrap();

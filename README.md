@@ -52,6 +52,48 @@ subset rather than once; at 0.75 ms each that is about 2.25 ms of the 8.97. Buil
 program is not the cost - that is 14 µs. Sharing one warm program across a run needs an
 interface the callers of it will define, so it waits for them.
 
+### In the browser
+
+`docs/demo/` is a page which loads the module, runs this same benchmark over `e_coli_core` and
+shows the four tables. It is a test before it is a demonstration: `js/test/page.spec.mjs` drives
+it in headless chromium from a static server with no cross-origin isolation, checks the growth
+rate against cobrapy's, and asserts that **nothing is fetched once the page has loaded** and
+that nothing at all is fetched from another origin. Build it and run it with
+
+```bash
+cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
+node js/build.mjs && cd js && npm install && npx playwright test
+```
+
+The module is 3.06 MB, 977 kB gzipped, and declares **no imports at all**: it cannot reach a
+network, a file or a clock, because there is nothing for it to call.
+
+| | native | wasmtime | Chromium | cobrapy with GLPK, warm |
+|---|---|---|---|---|
+| reading the document | 4.08 ms | | 6.0 ms | |
+| flux balance analysis | 0.75 ms | 1.02 ms | 1.5 ms | 0.45 ms |
+| flux variability, 10 reactions | 4.43 ms | | 7.0 ms | 2.84 ms |
+| reaction deletion, 10 | 1.83 ms | | 2.4 ms | 1.61 ms |
+| gene deletion, 9 | 1.80 ms | | 2.3 ms | 1.52 ms |
+| **the whole subset** | **8.97 ms** | **13.34 ms** | **13.2 ms** | **6.51 ms** |
+
+Chromium 143, the best of five runs after one to warm the engine, the median of three sessions;
+the browser column is net of reading the document, which every call pays because the contract is
+text in and text out. The whole four-table FROG report of `e_coli_core` takes **102 ms** in the
+page, reading the document included.
+
+**The browser and wasmtime are the same speed here**, 13.2 ms against 13.34 ms, both about
+1.47x native. The stage 0 spike reported 2.3x, and the difference is the native baseline rather
+than the wasm: the spike shared one linear program across all four algorithms and took 6.27 ms
+natively, where this engine builds one per algorithm and takes 8.97 ms. In absolute terms the
+wasm time barely moved, 14.3 ms then against 13.3 ms now.
+
+**Reading the document costs more than any single algorithm**, 4.08 ms against 0.75 ms for the
+flux balance analysis itself. Every call hands the engine the document as text, so a caller
+which runs four algorithms pays it four times. A FROG report is one call and pays it once, which
+is the usage that matters; a caller which wants more than one analysis of one model would want a
+handle to a model that was already read, and the contract has none.
+
 ### The exact rational mode
 
 `Mode::Exact` solves the same program in exact rational arithmetic instead of floating point.

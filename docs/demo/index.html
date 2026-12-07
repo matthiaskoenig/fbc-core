@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fbc-core in the browser</title>
+    <!-- no request for a favicon: this page fetches its own files and nothing else, and the
+         test it has to pass asserts exactly that -->
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #16181d;
+        --ink-soft: #5b6472;
+        --paper: #fbfbfc;
+        --card: #ffffff;
+        --line: #e3e6ec;
+        --accent: #1f6feb;
+        --good: #1a7f4b;
+        --bad: #b42318;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #e8eaef;
+          --ink-soft: #9aa4b2;
+          --paper: #15171c;
+          --card: #1c1f26;
+          --line: #2b3038;
+          --accent: #6aa6ff;
+          --good: #4cc38a;
+          --bad: #f97066;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        padding: 2.5rem 1.25rem 5rem;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.6 system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      main {
+        max-width: 56rem;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 0.25rem;
+        font-size: 1.9rem;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      h2 {
+        margin: 2.5rem 0 0.75rem;
+        font-size: 1.1rem;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      .lede {
+        margin: 0 0 1.75rem;
+        max-width: 42rem;
+        color: var(--ink-soft);
+      }
+      code {
+        font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+        font-size: 0.9em;
+      }
+      a {
+        color: var(--accent);
+      }
+      #status {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        margin: 0;
+        padding: 0.7rem 0.95rem;
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        background: var(--card);
+        font-size: 0.95rem;
+      }
+      #status[data-state="failed"] {
+        color: var(--bad);
+        border-color: color-mix(in srgb, var(--bad) 45%, var(--line));
+      }
+      #status[data-state="done"] {
+        color: var(--good);
+        border-color: color-mix(in srgb, var(--good) 40%, var(--line));
+      }
+      .spinner {
+        flex: none;
+        width: 0.85rem;
+        height: 0.85rem;
+        border: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      #status[data-state="done"] .spinner,
+      #status[data-state="failed"] .spinner {
+        display: none;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation-duration: 0s;
+        }
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+      }
+      caption {
+        text-align: left;
+        padding-bottom: 0.5rem;
+        color: var(--ink-soft);
+        font-size: 0.88rem;
+      }
+      th,
+      td {
+        padding: 0.42rem 0.7rem;
+        border-bottom: 1px solid var(--line);
+        text-align: right;
+        white-space: nowrap;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+      }
+      thead th {
+        position: sticky;
+        top: 0;
+        background: var(--card);
+        color: var(--ink-soft);
+        font-weight: 600;
+        font-size: 0.82rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      tbody tr:last-child td,
+      tbody tr:last-child th {
+        border-bottom: none;
+      }
+      tfoot td,
+      tfoot th {
+        font-weight: 650;
+        border-top: 2px solid var(--line);
+        border-bottom: none;
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        background: var(--card);
+        overflow: hidden;
+      }
+      .scroll {
+        max-height: 20rem;
+        overflow: auto;
+      }
+      details {
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        background: var(--card);
+        margin-bottom: 0.7rem;
+      }
+      details > summary {
+        padding: 0.65rem 0.95rem;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.95rem;
+      }
+      details > summary > span {
+        float: right;
+        color: var(--ink-soft);
+        font-weight: 400;
+      }
+      details[open] > summary {
+        border-bottom: 1px solid var(--line);
+      }
+      .note {
+        margin: 0.75rem 0 0;
+        color: var(--ink-soft);
+        font-size: 0.85rem;
+        max-width: 44rem;
+      }
+      .miss {
+        color: var(--ink-soft);
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>fbc-core in the browser</h1>
+        <p class="lede">
+          The four tables of a
+          <a href="https://www.ebi.ac.uk/biomodels/curation/frog">FROG</a> report for
+          <code>e_coli_core</code>, computed in this tab. The engine is Rust compiled to
+          WebAssembly; the module declares no imports, so it reaches no network and no file.
+          Nothing is sent anywhere, and nothing is fetched once this page has loaded.
+        </p>
+      </header>
+
+      <p id="status" role="status" data-state="loading"><span class="spinner"></span><span id="status-text">Loading the engine</span></p>
+
+      <section id="timings" hidden>
+        <h2>What it took</h2>
+        <div class="card">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">This browser</th>
+                <th scope="col">Net of the read</th>
+                <th scope="col">Native</th>
+                <th scope="col">cobrapy, warm</th>
+              </tr>
+            </thead>
+            <tbody id="timing-rows"></tbody>
+            <tfoot id="timing-total"></tfoot>
+          </table>
+        </div>
+        <p class="note">
+          Every figure is the best of five runs after one to warm the engine, because the first
+          call into a module is several times slower than the rest while the browser compiles
+          it. Every call hands the engine the document as text, so each one reads and builds the
+          model again: that cost is measured on its own in the first row, and the third column
+          takes it off, with a dash where the difference is no larger than the read itself. The
+          native and cobrapy figures are from the light benchmark of the repository, measured on
+          one machine on 2026-12-07, and both exclude reading the document. The subset is the first ten reactions by sorted identifier and the first
+          eight gene products plus <code>G_b2276</code> and <code>G_b0008</code>.
+        </p>
+      </section>
+
+      <section id="tables" hidden>
+        <h2>The four FROG tables</h2>
+        <div id="table-cards"></div>
+        <p class="note">
+          <code>G_b2276</code> is one subunit of the NADH dehydrogenase complex, joined by
+          <code>and</code>, so losing it must stop <code>R_NADH16</code>.
+          <code>G_b0008</code> has the isozyme <code>talA</code>, joined by <code>or</code>, so
+          losing it must change nothing. Those two are the cases cameo answered wrongly for
+          years.
+        </p>
+      </section>
+    </main>
+    <script type="module" src="./demo.mjs"></script>
+  </body>
+</html>
