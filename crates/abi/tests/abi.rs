@@ -203,3 +203,35 @@ fn two_runs_of_one_request_give_the_same_bytes() {
     let r = r#"{"algorithm":"frog","fraction_of_optimum":1.0}"#;
     assert_eq!(run_json(&ecoli_text(), r), run_json(&ecoli_text(), r));
 }
+
+#[test]
+fn a_fraction_of_the_optimum_outside_zero_to_one_is_an_error() {
+    // the contract is the one place every binding passes through, so the check belongs here
+    // rather than in each of the three
+    for bad in ["-0.5", "1.5", "2"] {
+        let request = format!(r#"{{"algorithm":"fva","fraction_of_optimum":{bad}}}"#);
+        let answer = run_json(&ecoli_text(), &request);
+        let answer: String = answer.chars().take(200).collect();
+        assert!(answer.contains("error"), "{bad} was accepted: {answer}");
+        assert!(answer.contains("fraction_of_optimum"), "{bad}: {answer}");
+    }
+    for bad in ["-0.5", "1.5"] {
+        let request = format!(r#"{{"algorithm":"frog","fraction_of_optimum":{bad}}}"#);
+        assert!(
+            run_json(&ecoli_text(), &request).contains("error"),
+            "frog accepted {bad}"
+        );
+    }
+}
+
+#[test]
+fn a_fraction_of_the_optimum_inside_zero_to_one_is_accepted() {
+    for good in ["0", "0.5", "1", "1.0"] {
+        let request = format!(r#"{{"algorithm":"fva","fraction_of_optimum":{good}}}"#);
+        let answer: String = run_json(&ecoli_text(), &request)
+            .chars()
+            .take(200)
+            .collect();
+        assert!(!answer.contains("error"), "{good} was refused: {answer}");
+    }
+}

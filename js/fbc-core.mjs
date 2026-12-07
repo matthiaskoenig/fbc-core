@@ -45,6 +45,27 @@ export class FbcCoreError extends Error {
 }
 
 /**
+ * The source as a URL, or `null` when it is not one.
+ *
+ * @param {unknown} source whatever the caller gave
+ * @returns {URL|null} the URL
+ */
+function asUrl(source) {
+  if (source instanceof URL) {
+    return source;
+  }
+  if (typeof source !== "string") {
+    return null;
+  }
+  try {
+    return new URL(source);
+  } catch {
+    // a relative path, which `fetch` resolves against the page
+    return null;
+  }
+}
+
+/**
  * Instantiates the module from whatever the caller has.
  *
  * @param {BufferSource|WebAssembly.Module|Response|URL|string} source the module, its bytes,
@@ -54,6 +75,15 @@ export class FbcCoreError extends Error {
 async function instantiate(source) {
   if (source instanceof WebAssembly.Module) {
     return new WebAssembly.Instance(source, {});
+  }
+  // a file URL is what Node has and what a page never sees, and Node's fetch does not implement
+  // the scheme, so the one form of address that works there has to be read rather than fetched
+  const url = asUrl(source);
+  if (url !== null && url.protocol === "file:") {
+    // the specifier is built rather than written, so that a bundler making a browser build does
+    // not try to resolve a Node builtin it would refuse
+    const { readFile } = await import(`node:${"fs/promises"}`);
+    return (await WebAssembly.instantiate(await readFile(url), {})).instance;
   }
   let response = null;
   if (typeof Response !== "undefined" && source instanceof Response) {
@@ -128,11 +158,17 @@ export async function load(source) {
    * @throws {FbcCoreError} when the engine reported a reason instead of a result
    */
   async function call(modelText, request) {
-    const model = put(encoder.encode(modelText));
-    const asked = put(encoder.encode(JSON.stringify(request)));
-    const out = allocate(WORD) >>> 0;
+    // every buffer is claimed inside the guard: a model of tens of megabytes which is written
+    // and then followed by a request the module has no room for would otherwise be stranded in
+    // the module's memory for the life of the instance
+    let model = [0, 0];
+    let asked = [0, 0];
+    let out = 0;
     let answer;
     try {
+      model = put(encoder.encode(modelText));
+      asked = put(encoder.encode(JSON.stringify(request)));
+      out = allocate(WORD) >>> 0;
       if (out === 0) {
         throw new FbcCoreError("the module could not allocate the answer's length");
       }

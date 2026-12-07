@@ -131,3 +131,57 @@ fn the_output_is_byte_identical_across_two_runs() {
     );
     assert_eq!(first.stdout, second.stdout);
 }
+
+#[test]
+fn a_reader_that_stops_early_is_not_a_panic() {
+    // The FROG report is about a megabyte of JSON, so reading it with `head`, or in `less` and
+    // quitting, is the ordinary way to look at it. Rust ignores SIGPIPE, so the write fails with
+    // EPIPE and an unguarded `println!` panics: the person gets a panic trace and exit 101,
+    // which is neither of the two statuses this program's contract defines.
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_fbc-core"))
+        .args(["frog", MODEL])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary could be started");
+    let mut out = child.stdout.take().expect("stdout is piped");
+    let mut first = [0u8; 64];
+    out.read_exact(&mut first).expect("the answer started");
+    // the reader stops here, as `head` does
+    drop(out);
+    let status = child.wait().expect("it finished");
+    assert_ne!(status.code(), Some(101), "it panicked on the broken pipe");
+    assert!(
+        matches!(status.code(), Some(0) | Some(1)),
+        "the exit status is {status:?}, and the contract defines only 0 and 1"
+    );
+}
+
+#[test]
+fn a_fraction_that_is_not_a_fraction_names_the_flag_and_the_value() {
+    // a fraction of the optimum outside [0, 1] is not a relaxation: a negative one widens the
+    // table instead of narrowing it, and the person gets a flux variability table which looks
+    // exactly like a correct one and is ten times too wide
+    // `--fraction=-5` rather than `--fraction -5`: clap reads a bare `-5` as a flag and refuses
+    // the command line itself, which is its job and not this program's
+    for bad in ["-5", "2", "nan", "inf"] {
+        let flag = format!("--fraction={bad}");
+        let out = run(&["fva", MODEL, &flag, "--reaction", "R_PGI"]);
+        assert_eq!(out.status.code(), Some(1), "--fraction {bad} was accepted");
+        let said = stderr(&out).to_lowercase();
+        assert!(said.contains("fraction"), "{bad}: {said}");
+        assert!(said.contains(bad), "{bad}: {said}");
+    }
+}
+
+#[test]
+fn a_fraction_inside_zero_to_one_is_accepted() {
+    for good in ["0", "0.5", "1"] {
+        let flag = format!("--fraction={good}");
+        let out = run(&["fva", MODEL, &flag, "--reaction", "R_PGI"]);
+        assert_eq!(out.status.code(), Some(0), "{good}: {}", stderr(&out));
+    }
+}

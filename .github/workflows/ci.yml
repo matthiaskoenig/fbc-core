@@ -14,7 +14,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@master
         with:
           # the toolchain and the targets of rust-toolchain.toml; the browser is a hard
@@ -66,6 +66,8 @@ jobs:
       # one on every commit rather than at release time. The module built here is the one the
       # npm package and the page carry.
       - run: cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
+      # the native binary the page's numbers are compared against, report by report
+      - run: cargo build -p fbc-core-cli --release
       - uses: actions/setup-node@v7
         with:
           node-version: "24"

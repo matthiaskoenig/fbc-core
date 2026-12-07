@@ -191,9 +191,10 @@ fn dispatch(model: &FbcModel, model_id: &str, request: &Request) -> Result<Value
             reactions,
             mode,
         } => {
+            let fraction = fraction(*fraction_of_optimum)?;
             let o = active_or(model, objective)?;
             let subset = reaction_subset(model, reactions)?;
-            let rows = fva_with(model, o, *fraction_of_optimum, &subset, *mode);
+            let rows = fva_with(model, o, fraction, &subset, *mode);
             Ok(Value::Array(rows.iter().map(fva_json).collect()))
         }
         Request::ReactionDeletion {
@@ -220,9 +221,28 @@ fn dispatch(model: &FbcModel, model_id: &str, request: &Request) -> Result<Value
             fraction_of_optimum,
             mode,
         } => {
-            let tables = tables_with(model, model_id, *fraction_of_optimum, *mode);
+            let tables = tables_with(model, model_id, fraction(*fraction_of_optimum)?, *mode);
             Ok(frog_json(&tables))
         }
+    }
+}
+
+/// The fraction of the optimum an objective may be held at.
+///
+/// Outside 0 to 1 this is not a relaxation at all. The fraction multiplies the optimum as a
+/// signed number, which is what cobrapy does, so a negative one *loosens* the held objective
+/// instead of constraining it: every row then reports the bounds of the whole feasible set
+/// rather than of the optimal face, and the table that comes back looks exactly like a correct
+/// one while being several times too wide. Above 1 it demands more than the optimum, and every
+/// row comes back infeasible. Neither is a question anyone means to ask, so neither is answered.
+fn fraction(value: f64) -> Result<f64, String> {
+    if value.is_finite() && (0.0..=1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!(
+            "fraction_of_optimum is {value}, and it has to be a number from 0 to 1: outside \
+             that range it does not relax the objective, it changes which problem is solved"
+        ))
     }
 }
 

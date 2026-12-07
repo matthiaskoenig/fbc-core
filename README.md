@@ -7,12 +7,15 @@ flux variability analysis, single reaction deletion and single gene deletion.
 It exists to be an independent witness of FROG curation, so two properties come before speed:
 
 - **It runs in the browser.** Everything in the core path builds for `wasm32-unknown-unknown`,
-  with no C or C++ dependency anywhere, and the `wasm32` build gives the same numbers as the
-  native one. A witness that needs a backend is not available to the person checking a model.
+  with no C or C++ dependency anywhere, and the module a page loads gives the same numbers as
+  the native build to within a unit in the last place, which `js/test/parity.test.mjs` checks
+  report against report. A witness that needs a backend is not available to the person checking
+  a model. See [how far the two agree](#how-far-the-browser-and-the-command-line-agree).
 - **It is reproducible.** One algorithm, one thread, no concurrent racing of methods, the same
   settings on `wasm32` as natively, and a test that runs a model ten times and asserts the
-  output is identical. A witness which gives a different answer on the second run is not a
-  witness.
+  output is identical. Each platform repeats itself exactly: two native runs are byte for byte
+  the same, and so are two runs in a page. A witness which gives a different answer on the
+  second run is not a witness.
 
 Parsing is not here: SBML is read by [sbmlsim-sbml](https://crates.io/crates/sbmlsim-sbml), and
 the linear programs are solved by [feasible](https://crates.io/crates/feasible), a pure-Rust
@@ -55,7 +58,7 @@ npm install fbc-core
 ```javascript
 import { load } from "fbc-core";
 
-const core = await load(new URL("fbc-core/fbc_core.wasm", import.meta.url));
+const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
 const tables = await core.frog(modelText);
 ```
 
@@ -144,9 +147,10 @@ handle to a model that was already read, and the contract has none.
 `Mode::Exact` solves the same program in exact rational arithmetic instead of floating point.
 It is an alternative mode a caller asks for, never the default, because the float mode is what
 FROG reports today and what the comparison against cobrapy is against. What it buys is that
-every number is the correctly rounded value of the true optimum rather than the endpoint of a
-float simplex, so two platforms cannot disagree about it - the reproducibility that issue #110
-of `fbc_curation` went looking for.
+every number is the correctly rounded value of the optimum the solver reached rather than the
+endpoint of a float simplex - the reproducibility that issue #110 of `fbc_curation` went
+looking for. It does not make two *builds* agree bit for bit, and measurably does not: see
+below.
 
 **It costs 1.58x the float mode**, not the orders of magnitude rational arithmetic usually
 implies: 977 µs against 620 µs for the flux balance analysis, measured in one run so the ratio
@@ -159,6 +163,28 @@ Every algorithm has an exact twin - `fba_with`, `fva_with`, `reaction_deletion_w
 gives them, because their field names and types are what `frog.py` fixes. The rational itself
 is reported in one added field, `FbaResult::exact_value`, as a `"numerator/denominator"`
 string.
+
+### How far the browser and the command line agree
+
+The programme rests on the browser being the same witness as the command line, so this is
+measured rather than asserted. `js/test/parity.test.mjs` runs a whole FROG report of
+`e_coli_core` through the module a page loads and through the native binary and compares all 609
+numbers of the four tables, in both modes.
+
+- **The growth rate is bit for bit identical**, in both modes. That is the number every
+  comparison of two FROG reports starts from, and the test allows it no difference at all.
+- **The native build and `wasm32-wasip1` under wasmtime are bit for bit identical** across the
+  whole report. This is what CI has always checked.
+- **The native build and `wasm32-unknown-unknown` are not.** 12 of the 609 numbers differ in
+  the float mode and 25 in the exact mode, every one of them a flux variability bound or flux,
+  each by one or two units in the last place: about 2e-16 relative, a hundred million times
+  inside the 1e-6 a FROG report is compared at. No curation verdict can turn on it.
+
+**Why the two wasm builds differ is not yet known**, and that is an open question rather than a
+settled one. The same `wasm32-wasip1` module gives identical output under wasmtime and under V8,
+so the runtime is not the cause; the difference is between the two compilations. The test holds
+the gap to 1e-12 relative, so if it ever widened into one that could change a verdict, CI would
+say so.
 
 ## License
 

@@ -12,6 +12,7 @@
 use clap::{Parser, Subcommand};
 use fbc_core_abi::{ABI_VERSION, Outcome, Response, run_json};
 use serde_json::{Value, json};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -99,50 +100,56 @@ enum Command {
 
 impl Command {
     /// The document to read, and the request to ask of it.
-    fn parts(self) -> (PathBuf, Value) {
+    ///
+    /// The only thing checked here is that a number the person typed is a number at all: the
+    /// range of `--fraction` belongs to the contract, which every binding passes through, but a
+    /// non-finite float has no JSON literal and `serde_json` writes it as `null`, so a request
+    /// carrying one would reach the contract as a missing field and be reported as a fault of
+    /// the request rather than of the flag.
+    fn parts(self) -> Result<(PathBuf, Value), String> {
         match self {
             Command::Frog {
                 model,
                 fraction,
                 exact,
-            } => (
+            } => Ok((
                 model,
                 json!({
                     "algorithm": "frog",
-                    "fraction_of_optimum": fraction,
+                    "fraction_of_optimum": finite(fraction)?,
                     "mode": mode(exact),
                 }),
-            ),
+            )),
             Command::Fba {
                 model,
                 objective,
                 exact,
-            } => (
+            } => Ok((
                 model,
                 json!({ "algorithm": "fba", "objective": objective, "mode": mode(exact) }),
-            ),
+            )),
             Command::Fva {
                 model,
                 objective,
                 fraction,
                 reactions,
                 exact,
-            } => (
+            } => Ok((
                 model,
                 json!({
                     "algorithm": "fva",
                     "objective": objective,
-                    "fraction_of_optimum": fraction,
+                    "fraction_of_optimum": finite(fraction)?,
                     "reactions": subset(reactions),
                     "mode": mode(exact),
                 }),
-            ),
+            )),
             Command::ReactionDeletion {
                 model,
                 objective,
                 reactions,
                 exact,
-            } => (
+            } => Ok((
                 model,
                 json!({
                     "algorithm": "reaction_deletion",
@@ -150,13 +157,13 @@ impl Command {
                     "reactions": subset(reactions),
                     "mode": mode(exact),
                 }),
-            ),
+            )),
             Command::GeneDeletion {
                 model,
                 objective,
                 genes,
                 exact,
-            } => (
+            } => Ok((
                 model,
                 json!({
                     "algorithm": "gene_deletion",
@@ -164,8 +171,19 @@ impl Command {
                     "genes": subset(genes),
                     "mode": mode(exact),
                 }),
-            ),
+            )),
         }
+    }
+}
+
+/// A `--fraction` which is a number, so that the contract sees the value rather than a `null`.
+fn finite(fraction: f64) -> Result<f64, String> {
+    if fraction.is_finite() {
+        Ok(fraction)
+    } else {
+        Err(format!(
+            "--fraction is {fraction}, and it has to be a number from 0 to 1"
+        ))
     }
 }
 
@@ -179,7 +197,10 @@ fn subset(names: Vec<String>) -> Option<Vec<String>> {
 }
 
 fn main() -> ExitCode {
-    let (path, request) = Cli::parse().command.parts();
+    let (path, request) = match Cli::parse().command.parts() {
+        Ok(parts) => parts,
+        Err(message) => return report(&refusal(message)),
+    };
     let answer = match std::fs::read_to_string(&path) {
         Ok(text) => run_json(&text, &request.to_string()),
         // the file is this program's to read, so its failure is reported in the contract's own
@@ -203,21 +224,39 @@ fn refusal(message: String) -> String {
     })
 }
 
+/// Writes a line, treating a reader which stopped as the end rather than as a failure.
+///
+/// A FROG report is about a megabyte of JSON, so reading it through `head`, or in `less` and
+/// quitting, is the ordinary way to look at it. Rust ignores SIGPIPE, so the write fails with
+/// `BrokenPipe` instead, and `println!` turns that into a panic: the person would get a panic
+/// trace and exit 101, which is neither of the two statuses this program's contract defines.
+fn put(stream: &mut impl Write, line: &str) -> std::io::Result<()> {
+    match writeln!(stream, "{line}") {
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        other => other,
+    }
+}
+
 /// Writes the answer, and gives the exit status that says what kind of answer it is.
 fn report(answer: &str) -> ExitCode {
-    let Ok(value) = serde_json::from_str::<Value>(answer) else {
-        // unreachable: every answer here is written by serde_json. Printed raw rather than
-        // swallowed, so that a caller sees whatever was produced.
-        println!("{answer}");
-        return ExitCode::FAILURE;
-    };
+    let value = serde_json::from_str::<Value>(answer).unwrap_or_else(|_| {
+        // unreachable: every answer here is written by serde_json. Carried through as a string
+        // rather than swallowed, so that a caller sees whatever was produced.
+        Value::String(answer.to_string())
+    });
     let pretty = serde_json::to_string_pretty(&value).unwrap_or_else(|_| answer.to_string());
-    println!("{pretty}");
+    if let Err(e) = put(&mut std::io::stdout(), &pretty) {
+        let _ = put(
+            &mut std::io::stderr(),
+            &format!("the answer could not be written: {e}"),
+        );
+        return ExitCode::FAILURE;
+    }
     match value["result"].get("error") {
         Some(error) => {
-            eprintln!(
-                "{}",
-                error["message"].as_str().unwrap_or("the request failed")
+            let _ = put(
+                &mut std::io::stderr(),
+                error["message"].as_str().unwrap_or("the request failed"),
             );
             ExitCode::FAILURE
         }

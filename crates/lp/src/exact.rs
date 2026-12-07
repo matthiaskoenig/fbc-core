@@ -2,10 +2,15 @@
 //!
 //! [`Mode::Exact`] solves the same program in exact rational arithmetic instead of floating
 //! point. The numbers it reports have the same type and the same meaning as the float mode's:
-//! what changes is that they are the correctly rounded value of the true optimum rather than
-//! the endpoint of a float simplex, so two platforms cannot disagree about them. That is the
-//! reproducibility a FROG report wants, and it is why this is a mode a caller chooses rather
-//! than a different set of numbers.
+//! what changes is that they are the correctly rounded value of the optimum the solver reached
+//! rather than the endpoint of a float simplex. That is the reproducibility a FROG report
+//! wants, and it is why this is a mode a caller chooses rather than a different set of numbers.
+//!
+//! It does not follow, and is not true, that two *builds* then agree bit for bit: the module
+//! built for `wasm32-unknown-unknown` and the native binary differ on a handful of flux
+//! variability bounds by one or two units in the last place, in this mode more than in the
+//! float one. `js/test/parity.test.mjs` measures that and holds it to 1e-12 relative; README.md
+//! records what is known about it, which is not yet why.
 //!
 //! The rational itself is reported in one place, [`Solved::exact_objective`], because JSON has
 //! no rational type and the FROG tables have the field names and types `frog.py` fixes.

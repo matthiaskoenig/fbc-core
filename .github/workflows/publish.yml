@@ -9,8 +9,9 @@
 # crates.io by hand, as they are in sbmlsim-core: `cargo publish` of a workspace needs the
 # crates released in dependency order, and a release which is half on crates.io cannot be undone.
 #
-# `workflow_dispatch` is the dry run: every job up to the publication runs, five wheels and an
-# sdist are built and checked, and nothing is uploaded anywhere.
+# Running this by hand (`workflow_dispatch`) IS the dry run, and it takes no input to say so:
+# every job up to the publication runs, five wheels and an sdist are built and checked, and the
+# three publishing jobs are gated on the event being a tag push, so they do not run at all.
 name: publish
 
 on:
@@ -18,27 +19,46 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: Build and check everything, publish nothing
-        type: boolean
-        default: true
 
 permissions:
   contents: read
 
-env:
-  # the version in the manifests, which every artifact is checked against
-  VERSION: "0.1.0"
-
 jobs:
+  # The one place the version is read, so that releasing does not mean hand-editing a literal in
+  # a file no test covers. On a tag it must be the tag; on a dry run it is whatever the manifests
+  # say, which is what the dry run is checking the artifacts against.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          set -euo pipefail
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/p' Cargo.toml \
+            | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)"
+          test -n "$version" || { echo "no version in [workspace.package] of Cargo.toml"; exit 1; }
+          npm_version="$(node -p "require('./js/package.json').version")"
+          test "$npm_version" = "$version" \
+            || { echo "js/package.json is $npm_version and the workspace is $version"; exit 1; }
+          if [ "${{ github.event_name }}" = push ]; then
+            test "v${version}" = "${{ github.ref_name }}" \
+              || { echo "the tag is ${{ github.ref_name }} and the manifests say ${version}"; exit 1; }
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "::notice::releasing ${version}"
+
   # the whole of ci on this tree: the rust tests natively and in wasm, the page in a browser,
   # the python tests. Nothing is published that this did not pass.
   check:
     uses: ./.github/workflows/ci.yml
 
   wheels:
-    needs: check
+    needs: [check, version]
     strategy:
       fail-fast: false
       matrix:
@@ -60,8 +80,10 @@ jobs:
           manylinux: ${{ matrix.manylinux }}
           args: --release --out dist --manifest-path crates/python/Cargo.toml
           sccache: "true"
-      - name: One abi3 wheel, of the version of the manifests
+      - name: One abi3 wheel, of the version being released
         shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           ls dist
           test "$(ls dist/*.whl | wc -l)" -eq 1
@@ -74,7 +96,7 @@ jobs:
           if-no-files-found: error
 
   sdist:
-    needs: check
+    needs: [check, version]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,7 +107,9 @@ jobs:
         with:
           command: sdist
           args: --out dist --manifest-path crates/python/Cargo.toml
-      - name: One sdist, of the version of the manifests
+      - name: One sdist, of the version being released
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           ls dist
           test -f "dist/fbc_core-${VERSION}.tar.gz"
@@ -98,7 +122,7 @@ jobs:
   # the npm package carries the module, so it is built and its tests run on the tree that is
   # about to be published, not on an artifact from somewhere else
   package:
-    needs: check
+    needs: [check, version]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -117,7 +141,6 @@ jobs:
       - name: The package carries the wrapper and the module, and nothing else
         working-directory: js
         run: |
-          test "$(node -p "require('./package.json').version")" = "${VERSION}"
           npm pack --dry-run 2>&1 | tee packed.txt
           grep -q "fbc-core.mjs" packed.txt
           grep -q "fbc_core.wasm" packed.txt
@@ -129,7 +152,7 @@ jobs:
           if-no-files-found: error
 
   pypi:
-    needs: [wheels, sdist, package]
+    needs: [version, wheels, sdist, package]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -159,7 +182,7 @@ jobs:
           skip-existing: true
 
   npm:
-    needs: [wheels, sdist, package]
+    needs: [version, wheels, sdist, package]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -198,7 +221,7 @@ jobs:
   # only once both registries carry the version, so the release of this repository never
   # announces a version which a registry does not have
   github_release:
-    needs: [pypi, npm]
+    needs: [version, pypi, npm]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -221,6 +244,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           notes="release-notes/${VERSION}.md"
           test -f "$notes" || { echo "$notes is missing: a release without its notes is half a release"; exit 1; }

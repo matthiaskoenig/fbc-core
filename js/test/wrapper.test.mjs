@@ -96,3 +96,17 @@ test("the module calls nothing of the outside", async () => {
     .sort();
   assert.deepEqual(exports, ["allocate", "deallocate", "memory", "run"]);
 });
+
+test("the module loads from a file URL, which is the URL Node has", async () => {
+  // the header of fbc-core.mjs shows `load(new URL(...))` and package.json says this runs in
+  // Node, but Node's fetch has no `file:` scheme: the documented path and the tested path were
+  // different paths until this test
+  const core = await load(new URL("../fbc_core.wasm", import.meta.url));
+  const rows = await core.fba(modelText());
+  assert.ok(Math.abs(rows[0].value - GROWTH) < 1e-9, `${rows[0].value}`);
+});
+
+test("the module loads from a file path as a string", async () => {
+  const core = await load(new URL("../fbc_core.wasm", import.meta.url).href);
+  assert.equal((await core.frog(modelText())).fva.length, 95);
+});
