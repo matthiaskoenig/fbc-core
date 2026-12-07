@@ -1,0 +1,60 @@
+# Build the documentation site with Zensical and publish it to GitHub Pages.
+#
+# The site carries the live demo, which is the whole claim of this project: an engine a person
+# can run on a model with nothing behind it. The demo needs the wasm module, which is a build
+# artifact and not in the repository, so this workflow builds it the same way CI does rather
+# than publishing a page whose demo cannot load.
+name: docs
+
+on:
+  push:
+    branches:
+      - develop
+  # so a change to the site can be published without waiting for a commit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# a second push while the first is deploying should win rather than queue behind it
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/configure-pages@v6
+      - uses: actions/checkout@v7
+
+      # the module the demo page loads; the same toolchain version CI pins, so the page carries
+      # the module CI measured
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      # copies the module, the wrapper and the example model into docs/demo/
+      - run: node js/build.mjs
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: 3.x
+      - run: pip install zensical
+      - run: zensical build --clean
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: deployment

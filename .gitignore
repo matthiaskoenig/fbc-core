@@ -24,3 +24,6 @@ __pycache__/
 
 # copied from the repository root by js/build.mjs, so npm can show it
 /js/LICENSE
+
+# zensical writes the built documentation site here
+/site

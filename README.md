@@ -1,5 +1,12 @@
 # fbc-core
 
+[![ci](https://github.com/matthiaskoenig/fbc-core/actions/workflows/ci.yml/badge.svg)](https://github.com/matthiaskoenig/fbc-core/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/fbc-core.svg)](https://pypi.org/project/fbc_core/)
+[![Python versions](https://img.shields.io/pypi/pyversions/fbc-core.svg)](https://pypi.org/project/fbc_core/)
+[![npm version](https://img.shields.io/npm/v/fbc-core.svg)](https://www.npmjs.com/package/fbc-core)
+[![Documentation](https://img.shields.io/badge/documentation-fbc--core-blue.svg)](https://matthiaskoenig.github.io/fbc-core/)
+[![License: MIT](https://img.shields.io/pypi/l/fbc-core.svg)](https://opensource.org/licenses/MIT)
+
 A Rust engine for the SBML Level 3 package `fbc` (flux balance constraints) and the algorithms
 a [FROG](https://www.ebi.ac.uk/biomodels/curation/frog) report needs: flux balance analysis,
 flux variability analysis, single reaction deletion and single gene deletion.
