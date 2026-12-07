@@ -14,6 +14,22 @@ use feasible::{Constr, Method, Model as FeasibleModel, Options, Outcome, Sense, 
 
 pub use feasible::Basis;
 
+mod exact;
+
+/// Which arithmetic a solve uses.
+///
+/// `Float` is the default and is what every FROG report is compared against; `Exact` solves the
+/// same program in rational arithmetic, which is slower and reproducible to the bit. See
+/// [`exact`] for what the choice does and does not change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// Floating point. The default.
+    #[default]
+    Float,
+    /// Exact rational arithmetic.
+    Exact,
+}
+
 /// What came of a solve.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Status {
@@ -34,10 +50,25 @@ pub struct Solved {
     pub status: Status,
     /// The optimal objective value, or `None` when there is not one.
     pub objective: Option<f64>,
+    /// The optimum as an exact `"numerator/denominator"` fraction, in [`Mode::Exact`] only.
+    pub exact_objective: Option<String>,
     /// The flux of every reaction, indexed like `FbcModel::reactions`; empty when not optimal.
     pub fluxes: Vec<f64>,
     /// The basis of the optimum, to start the next solve from.
     pub basis: Option<Basis>,
+}
+
+impl Solved {
+    /// The answer when there is no optimum: a status and nothing else.
+    fn not_optimal(status: Status) -> Solved {
+        Solved {
+            status,
+            objective: None,
+            exact_objective: None,
+            fluxes: Vec::new(),
+            basis: None,
+        }
+    }
 }
 
 /// The flux balance linear program of a model.
@@ -134,6 +165,18 @@ impl Lp {
 
     /// Solves, optionally starting from a basis.
     pub fn solve(&self, warm: Option<&Basis>) -> Solved {
+        self.solve_with(Mode::Float, warm)
+    }
+
+    /// Solves in the given arithmetic. [`Lp::solve`] is this with [`Mode::Float`].
+    pub fn solve_with(&self, mode: Mode, warm: Option<&Basis>) -> Solved {
+        match mode {
+            Mode::Float => self.solve_float(warm),
+            Mode::Exact => self.solve_exact(warm),
+        }
+    }
+
+    fn solve_float(&self, warm: Option<&Basis>) -> Solved {
         let opts = match warm {
             Some(b) => options().warm_start(b.clone()),
             None => options(),
@@ -142,33 +185,16 @@ impl Lp {
             Ok(Outcome::Optimal(s)) => Solved {
                 status: Status::Optimal,
                 objective: Some(s.objective()),
+                exact_objective: None,
                 fluxes: s.values().to_vec(),
                 basis: s.basis().cloned(),
             },
-            Ok(Outcome::Infeasible) => Solved {
-                status: Status::Infeasible,
-                objective: None,
-                fluxes: Vec::new(),
-                basis: None,
-            },
-            Ok(Outcome::Unbounded) => Solved {
-                status: Status::Unbounded,
-                objective: None,
-                fluxes: Vec::new(),
-                basis: None,
-            },
-            Ok(Outcome::Stopped { limit, .. }) => Solved {
-                status: Status::Other(format!("{limit:?}")),
-                objective: None,
-                fluxes: Vec::new(),
-                basis: None,
-            },
-            Err(e) => Solved {
-                status: Status::Other(e.to_string()),
-                objective: None,
-                fluxes: Vec::new(),
-                basis: None,
-            },
+            Ok(Outcome::Infeasible) => Solved::not_optimal(Status::Infeasible),
+            Ok(Outcome::Unbounded) => Solved::not_optimal(Status::Unbounded),
+            Ok(Outcome::Stopped { limit, .. }) => {
+                Solved::not_optimal(Status::Other(format!("{limit:?}")))
+            }
+            Err(e) => Solved::not_optimal(Status::Other(e.to_string())),
         }
     }
 

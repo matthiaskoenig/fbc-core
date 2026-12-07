@@ -5,7 +5,7 @@
 //! 6.51 ms for the whole subset, measured on 2026-12-07.
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use fbc_core_algorithms::{fba_all, fva, gene_deletion, reaction_deletion};
+use fbc_core_algorithms::{Mode, fba_all, fba_all_with, fva, gene_deletion, reaction_deletion};
 use fbc_core_bench::{genes, model, reactions};
 
 fn light(c: &mut Criterion) {
@@ -15,6 +15,8 @@ fn light(c: &mut Criterion) {
     let gs = genes(&m);
 
     c.bench_function("fba", |b| b.iter(|| fba_all(&m)));
+    // the alternative mode, so what it costs is published rather than discovered
+    c.bench_function("fba_exact", |b| b.iter(|| fba_all_with(&m, Mode::Exact)));
     c.bench_function("fva_10", |b| b.iter(|| fva(&m, o, 1.0, &rs)));
     c.bench_function("reaction_deletion_10", |b| {
         b.iter(|| reaction_deletion(&m, o, &rs))

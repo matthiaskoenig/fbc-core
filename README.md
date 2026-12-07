@@ -52,6 +52,27 @@ subset rather than once; at 0.75 ms each that is about 2.25 ms of the 8.97. Buil
 program is not the cost - that is 14 µs. Sharing one warm program across a run needs an
 interface the callers of it will define, so it waits for them.
 
+### The exact rational mode
+
+`Mode::Exact` solves the same program in exact rational arithmetic instead of floating point.
+It is an alternative mode a caller asks for, never the default, because the float mode is what
+FROG reports today and what the comparison against cobrapy is against. What it buys is that
+every number is the correctly rounded value of the true optimum rather than the endpoint of a
+float simplex, so two platforms cannot disagree about it - the reproducibility that issue #110
+of `fbc_curation` went looking for.
+
+**It costs 1.58x the float mode**, not the orders of magnitude rational arithmetic usually
+implies: 977 µs against 620 µs for the flux balance analysis, measured in one run so the ratio
+is comparable. `feasible` solves in floating point and then repairs and certifies the result in
+rationals, so the exact mode pays for the certification, not for a rational simplex. The whole
+four-table FROG report of `e_coli_core` is exact in about 2.5 seconds.
+
+Every algorithm has an exact twin - `fba_with`, `fva_with`, `reaction_deletion_with`,
+`gene_deletion_with`, `tables_with` - and the tables keep exactly the shape the float mode
+gives them, because their field names and types are what `frog.py` fixes. The rational itself
+is reported in one added field, `FbaResult::exact_value`, as a `"numerator/denominator"`
+string.
+
 ## License
 
 MIT.

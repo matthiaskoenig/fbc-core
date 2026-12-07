@@ -1,7 +1,7 @@
 //! Flux variability analysis: how far each flux can move while the objective stays at its
 //! optimum, or at a fraction of it.
 
-use fbc_core_lp::{Lp, Status};
+use fbc_core_lp::{Lp, Mode, Status};
 use fbc_core_model::FbcModel;
 
 /// One reaction's row of the analysis.
@@ -55,10 +55,27 @@ pub fn fva(
     fraction_of_optimum: f64,
     reactions: &[usize],
 ) -> Vec<FvaRow> {
+    fva_with(
+        model,
+        objective,
+        fraction_of_optimum,
+        reactions,
+        Mode::Float,
+    )
+}
+
+/// Flux variability in the given arithmetic. See [`fva`] for everything else it does.
+pub fn fva_with(
+    model: &FbcModel,
+    objective: usize,
+    fraction_of_optimum: f64,
+    reactions: &[usize],
+    mode: Mode,
+) -> Vec<FvaRow> {
     let o = &model.objectives[objective];
     let mut lp = Lp::new(model);
     lp.set_objective(&o.terms, o.maximize);
-    let optimum = lp.solve(None);
+    let optimum = lp.solve_with(mode, None);
 
     let Some(z) = optimum.objective else {
         // the objective did not solve, so there is no face to measure on
@@ -76,21 +93,29 @@ pub fn fva(
     let basis = optimum.basis;
 
     // hold the objective at a fraction of its optimum: from below when it is maximised, from
-    // above when it is minimised, since a fraction of a minimum is a weaker upper bound
+    // above when it is minimised, since a fraction of a minimum is a weaker upper bound.
+    //
+    // The bound is rounded one step TOWARDS feasibility. A constraint bound is an f64, but the
+    // true optimum of a rational program generally is not one: `z` is the nearest f64 to it and
+    // can therefore lie just above it. Asking for `objective >= z` would then demand more than
+    // the program can attain, which an exact solve reports - correctly - as infeasible, and
+    // which a float solve only survives on its feasibility tolerance. One step down for a
+    // maximised objective, and up for a minimised one, cannot exclude the true optimum and
+    // widens the face by at most one unit in the last place.
     let target = fraction_of_optimum * z;
     let bounds = if o.maximize {
-        (target, f64::INFINITY)
+        (target.next_down(), f64::INFINITY)
     } else {
-        (f64::NEG_INFINITY, target)
+        (f64::NEG_INFINITY, target.next_up())
     };
     lp.hold_objective(&o.terms, bounds);
 
     let mut rows = Vec::with_capacity(reactions.len());
     for &i in reactions {
         lp.set_objective(&[(i, 1.0)], false);
-        let min = lp.solve(basis.as_ref());
+        let min = lp.solve_with(mode, basis.as_ref());
         lp.set_objective(&[(i, 1.0)], true);
-        let max = lp.solve(basis.as_ref());
+        let max = lp.solve_with(mode, basis.as_ref());
         rows.push(FvaRow {
             reaction: model.reactions[i].clone(),
             flux: Some(optimum.fluxes[i]),

@@ -17,7 +17,9 @@
 //! the solver's own message, and `Lp::certify_infeasible` gives the Farkas multipliers. A
 //! caller that needs the distinction calls those instead of [`tables`].
 
-use fbc_core_algorithms::{Status, fba_all, fva, gene_deletion, reaction_deletion};
+use fbc_core_algorithms::{
+    Mode, Status, fba_all_with, fva_with, gene_deletion_with, reaction_deletion_with,
+};
 use fbc_core_model::FbcModel;
 use serde::Serialize;
 
@@ -121,10 +123,24 @@ pub struct FrogTables {
 /// `model_id` is what goes in the `model` column: the report names the model, and the document's
 /// own identifier is not always what the archive calls it.
 pub fn tables(model: &FbcModel, model_id: &str, fraction_of_optimum: f64) -> FrogTables {
+    tables_with(model, model_id, fraction_of_optimum, Mode::Float)
+}
+
+/// The four tables in the given arithmetic. See [`tables`].
+///
+/// [`Mode::Exact`] is the alternative mode. The tables keep exactly the shape they have in the
+/// float mode, because their field names and types are what `frog.py` fixes; what changes is
+/// that every number in them is the correctly rounded value of the true optimum.
+pub fn tables_with(
+    model: &FbcModel,
+    model_id: &str,
+    fraction_of_optimum: f64,
+    mode: Mode,
+) -> FrogTables {
     let all_reactions: Vec<usize> = (0..model.reactions.len()).collect();
     let all_genes: Vec<usize> = (0..model.gene_products.len()).collect();
 
-    let objective = fba_all(model)
+    let objective = fba_all_with(model, mode)
         .into_iter()
         .map(|r| FrogObjective {
             model: model_id.to_string(),
@@ -138,7 +154,7 @@ pub fn tables(model: &FbcModel, model_id: &str, fraction_of_optimum: f64) -> Fro
     let mut reaction_rows = Vec::new();
     let mut gene_rows = Vec::new();
     for (o, obj) in model.objectives.iter().enumerate() {
-        for row in fva(model, o, fraction_of_optimum, &all_reactions) {
+        for row in fva_with(model, o, fraction_of_optimum, &all_reactions, mode) {
             fva_rows.push(FrogFvaSingle {
                 model: model_id.to_string(),
                 objective: obj.id.clone(),
@@ -150,7 +166,7 @@ pub fn tables(model: &FbcModel, model_id: &str, fraction_of_optimum: f64) -> Fro
                 fraction_optimum: fraction_of_optimum,
             });
         }
-        for row in reaction_deletion(model, o, &all_reactions) {
+        for row in reaction_deletion_with(model, o, &all_reactions, mode) {
             reaction_rows.push(FrogReactionDeletion {
                 model: model_id.to_string(),
                 objective: obj.id.clone(),
@@ -159,7 +175,7 @@ pub fn tables(model: &FbcModel, model_id: &str, fraction_of_optimum: f64) -> Fro
                 value: row.value,
             });
         }
-        for row in gene_deletion(model, o, &all_genes) {
+        for row in gene_deletion_with(model, o, &all_genes, mode) {
             gene_rows.push(FrogGeneDeletion {
                 model: model_id.to_string(),
                 objective: obj.id.clone(),

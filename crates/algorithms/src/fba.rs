@@ -1,6 +1,6 @@
 //! Flux balance analysis: maximise or minimise the flux objective at steady state.
 
-use fbc_core_lp::{Lp, Status};
+use fbc_core_lp::{Lp, Mode, Status};
 use fbc_core_model::FbcModel;
 
 /// The outcome of a flux balance analysis of one objective.
@@ -14,12 +14,22 @@ pub struct FbaResult {
     pub value: Option<f64>,
     /// The flux of every reaction, indexed like [`FbcModel::reactions`]; empty when not optimal.
     pub fluxes: Vec<f64>,
+    /// The optimum as an exact fraction, in [`Mode::Exact`] only. See [`fba_with`].
+    pub exact_value: Option<String>,
 }
 
-/// Analyses one objective of the model.
+/// Analyses one objective of the model, in floating point.
 pub fn fba(model: &FbcModel, objective: usize) -> FbaResult {
+    fba_with(model, objective, Mode::Float)
+}
+
+/// Analyses one objective of the model in the given arithmetic.
+///
+/// [`Mode::Exact`] is the alternative mode: slower, and reproducible to the bit on every
+/// platform. It also fills [`FbaResult::exact_value`] with the optimum as a fraction.
+pub fn fba_with(model: &FbcModel, objective: usize, mode: Mode) -> FbaResult {
     let mut lp = Lp::new(model);
-    solve_objective(&mut lp, model, objective, None).0
+    solve_objective(&mut lp, model, objective, None, mode).0
 }
 
 /// Analyses every objective of the model, in document order.
@@ -27,11 +37,16 @@ pub fn fba(model: &FbcModel, objective: usize) -> FbaResult {
 /// The FROG specification asks for an entry per objective, so this is the shape a report needs.
 /// One program is reused across them, each solve warm started from the basis of the one before.
 pub fn fba_all(model: &FbcModel) -> Vec<FbaResult> {
+    fba_all_with(model, Mode::Float)
+}
+
+/// Analyses every objective of the model in the given arithmetic. See [`fba_all`].
+pub fn fba_all_with(model: &FbcModel, mode: Mode) -> Vec<FbaResult> {
     let mut lp = Lp::new(model);
     let mut basis = None;
     let mut out = Vec::with_capacity(model.objectives.len());
     for i in 0..model.objectives.len() {
-        let (result, next) = solve_objective(&mut lp, model, i, basis.as_ref());
+        let (result, next) = solve_objective(&mut lp, model, i, basis.as_ref(), mode);
         out.push(result);
         if next.is_some() {
             basis = next;
@@ -46,16 +61,18 @@ fn solve_objective(
     model: &FbcModel,
     objective: usize,
     warm: Option<&fbc_core_lp::Basis>,
+    mode: Mode,
 ) -> (FbaResult, Option<fbc_core_lp::Basis>) {
     let o = &model.objectives[objective];
     lp.set_objective(&o.terms, o.maximize);
-    let s = lp.solve(warm);
+    let s = lp.solve_with(mode, warm);
     (
         FbaResult {
             objective_id: o.id.clone(),
             status: s.status,
             value: s.objective,
             fluxes: s.fluxes,
+            exact_value: s.exact_objective,
         },
         s.basis,
     )

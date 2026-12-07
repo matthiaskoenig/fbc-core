@@ -453,6 +453,7 @@ version = "0.1.0"
 dependencies = [
  "fbc-core-model",
  "feasible",
+ "num-rational",
  "sbmlsim-sbml",
 ]
 
