@@ -27,6 +27,51 @@ solver.
 | `fbc-core-algorithms` | flux balance analysis, flux variability, reaction and gene deletion |
 | `fbc-core-frog` | the four FROG tables as plain data |
 
+## Using it
+
+**Python.** One abi3 wheel per platform, so one wheel serves every supported interpreter.
+
+```bash
+pip install fbc_core
+```
+
+```python
+import fbc_core
+
+tables = fbc_core.frog(open("e_coli_core.xml").read())
+print(len(tables["fva"]), "reactions")
+print(fbc_core.fba(open("e_coli_core.xml").read())[0]["value"])
+```
+
+Every call takes the document as text and gives back plain lists and dictionaries. A refusal is
+an `fbc_core.FbcCoreError` with the engine's own words in it, never a returned error code.
+
+**JavaScript**, in a browser or in Node. The package carries the module and nothing else.
+
+```bash
+npm install fbc-core
+```
+
+```javascript
+import { load } from "fbc-core";
+
+const core = await load(new URL("fbc-core/fbc_core.wasm", import.meta.url));
+const tables = await core.frog(modelText);
+```
+
+**The command line.** One subcommand per algorithm, each writing JSON to standard output and
+exiting 0 for a result and 1 for a refusal, whose reason goes to standard error as well.
+
+```bash
+cargo install --git https://github.com/matthiaskoenig/fbc-core fbc-core-cli
+fbc-core frog e_coli_core.xml > e_coli_core.frog.json
+fbc-core fva e_coli_core.xml --reaction R_ACALD --fraction 0.9
+fbc-core fba e_coli_core.xml --exact
+```
+
+**Rust.** `fbc-core-frog` for the four tables, `fbc-core-algorithms` for one at a time, or
+`fbc-core-abi` for the same JSON contract the three bindings above are built on.
+
 ## The light benchmark
 
 Every algorithm, in milliseconds, so it belongs in the edit-and-check loop rather than in an

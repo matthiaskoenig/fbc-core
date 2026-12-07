@@ -1,0 +1,227 @@
+# Publish a release for a tag `vX.Y.Z`: the python package `fbc_core` on PyPI, the JavaScript
+# wrapper (`js/`) as the npm package `fbc-core`, and then the release of this repository, whose
+# body is `release-notes/X.Y.Z.md`. The three belong together: a tag which publishes to a
+# registry without a release of its notes, or a release of notes for a version a registry does
+# not carry, is a release which is only half made.
+#
+# Both registries are published to with trusted publishing - the OIDC token of GitHub, no stored
+# token - and with the provenance of this workflow. The library crates are published to
+# crates.io by hand, as they are in sbmlsim-core: `cargo publish` of a workspace needs the
+# crates released in dependency order, and a release which is half on crates.io cannot be undone.
+#
+# `workflow_dispatch` is the dry run: every job up to the publication runs, five wheels and an
+# sdist are built and checked, and nothing is uploaded anywhere.
+name: publish
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check everything, publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  # the version in the manifests, which every artifact is checked against
+  VERSION: "0.1.0"
+
+jobs:
+  # the whole of ci on this tree: the rust tests natively and in wasm, the page in a browser,
+  # the python tests. Nothing is published that this did not pass.
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  wheels:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64, manylinux: "2_28", platform: manylinux_2_28_x86_64 }
+          - { os: ubuntu-latest, target: aarch64, manylinux: "2_28", platform: manylinux_2_28_aarch64 }
+          - { os: macos-latest, target: aarch64, manylinux: auto, platform: "macosx_*_arm64" }
+          - { os: macos-13, target: x86_64, manylinux: auto, platform: "macosx_*_x86_64" }
+          - { os: windows-latest, target: x64, manylinux: auto, platform: win_amd64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --out dist --manifest-path crates/python/Cargo.toml
+          sccache: "true"
+      - name: One abi3 wheel, of the version of the manifests
+        shell: bash
+        run: |
+          ls dist
+          test "$(ls dist/*.whl | wc -l)" -eq 1
+          # shellcheck disable=SC2086 # the glob of the platform
+          ls dist/fbc_core-"${VERSION}"-cp314-abi3-${{ matrix.platform }}.whl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.target }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist --manifest-path crates/python/Cargo.toml
+      - name: One sdist, of the version of the manifests
+        run: |
+          ls dist
+          test -f "dist/fbc_core-${VERSION}.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # the npm package carries the module, so it is built and its tests run on the tree that is
+  # about to be published, not on an artifact from somewhere else
+  package:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: wasm32-unknown-unknown
+      - run: cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node js/build.mjs
+      - name: The package carries the wrapper and the module, and nothing else
+        working-directory: js
+        run: |
+          test "$(node -p "require('./package.json').version")" = "${VERSION}"
+          npm pack --dry-run 2>&1 | tee packed.txt
+          grep -q "fbc-core.mjs" packed.txt
+          grep -q "fbc_core.wasm" packed.txt
+          rm packed.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-module
+          path: js/fbc_core.wasm
+          if-no-files-found: error
+
+  pypi:
+    needs: [wheels, sdist, package]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # the environment of the trusted publisher of the project fbc_core on PyPI
+    environment:
+      name: pypi
+      url: https://pypi.org/project/fbc-core/
+    permissions:
+      id-token: write # trusted publishing and the attestations of PyPI
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+      - name: One wheel per platform, and one sdist
+        run: |
+          ls dist
+          test "$(ls dist/*.whl | wc -l)" -eq 5
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 1
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          skip-existing: true
+
+  npm:
+    needs: [wheels, sdist, package]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance of npm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: npm-module
+          path: js
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - name: Check that npm publishes with trusted publishing
+        run: |
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+            if (!ok) { console.error(`npm ${process.argv[1]} has no trusted publishing, 11.5.1 or newer has`); process.exit(1); }
+          ' "$(npm --version)"
+      - name: Publish
+        working-directory: js
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if npm view "fbc-core@${version}" version >/dev/null 2>&1; then
+            echo "::notice::fbc-core ${version} is on npm already, nothing is published"
+            exit 0
+          fi
+          npm publish --provenance --access public
+
+  # only once both registries carry the version, so the release of this repository never
+  # announces a version which a registry does not have
+  github_release:
+    needs: [pypi, npm]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release of the tag
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+      - name: Release, with the notes of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="release-notes/${VERSION}.md"
+          test -f "$notes" || { echo "$notes is missing: a release without its notes is half a release"; exit 1; }
+          gh release create "$TAG" --title "$TAG" --notes-file "$notes" dist/*
