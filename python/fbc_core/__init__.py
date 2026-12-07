@@ -38,7 +38,9 @@ __all__ = [
 ABI_VERSION: int = _core.ABI_VERSION
 
 #: One row of a table, as the engine writes it.
-type Row = dict[str, Any]
+# a plain alias, not a PEP 695 `type` statement: that syntax needs Python 3.12 and
+# this package supports 3.11, which is the floor fbc_curation itself has
+Row = dict[str, Any]
 
 
 class FbcCoreError(Exception):
