@@ -1,6 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["crates/model", "crates/lp", "crates/algorithms", "crates/frog", "crates/bench"]
+members = [
+    "crates/model",
+    "crates/lp",
+    "crates/algorithms",
+    "crates/frog",
+    "crates/abi",
+    "crates/cli",
+    "crates/python",
+    "crates/wasm",
+    "crates/bench",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -17,4 +27,13 @@ thiserror = "2"
 feasible = { version = "0.4", features = ["exact"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+# the python extension: abi3 so that one wheel serves every supported interpreter
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py314"] }
 criterion = { version = "0.5", default-features = false }
+
+# the module a page loads is this profile. `strip` removes the name and debug sections only,
+# which changes no generated code and so cannot move a number; anything which does change
+# codegen (lto, opt-level = "z") waits for the page, where the numbers are checked in a browser.
+[profile.release]
+strip = true

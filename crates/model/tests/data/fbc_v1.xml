@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An fbc Version 1 document. V1 carries the flux bounds in a listOfFluxBounds rather than on
+     the reaction, which is the construct the reader refuses; the refusal names the package. It
+     lives here so that every crate's tests can reach the same document. -->
+<sbml xmlns="http://www.sbml.org/sbml/level3/version1/core"
+      xmlns:fbc="http://www.sbml.org/sbml/level3/version1/fbc/version1"
+      level="3" version="1" fbc:required="false">
+  <model id="fbc_v1">
+    <listOfCompartments><compartment id="c" constant="true"/></listOfCompartments>
+    <listOfSpecies>
+      <species id="A" compartment="c" hasOnlySubstanceUnits="false"
+               boundaryCondition="false" constant="false"/>
+      <species id="B" compartment="c" hasOnlySubstanceUnits="false"
+               boundaryCondition="false" constant="false"/>
+    </listOfSpecies>
+    <listOfReactions>
+      <reaction id="R1" reversible="true" fast="false">
+        <listOfReactants>
+          <speciesReference species="A" stoichiometry="1" constant="true"/>
+        </listOfReactants>
+        <listOfProducts>
+          <speciesReference species="B" stoichiometry="1" constant="true"/>
+        </listOfProducts>
+      </reaction>
+    </listOfReactions>
+    <fbc:listOfFluxBounds>
+      <fbc:fluxBound fbc:reaction="R1" fbc:operation="greaterEqual" fbc:value="-1000"/>
+      <fbc:fluxBound fbc:reaction="R1" fbc:operation="lessEqual" fbc:value="1000"/>
+    </fbc:listOfFluxBounds>
+    <fbc:listOfObjectives fbc:activeObjective="obj">
+      <fbc:objective fbc:id="obj" fbc:type="maximize">
+        <fbc:listOfFluxObjectives>
+          <fbc:fluxObjective fbc:reaction="R1" fbc:coefficient="1"/>
+        </fbc:listOfFluxObjectives>
+      </fbc:objective>
+    </fbc:listOfObjectives>
+  </model>
+</sbml>

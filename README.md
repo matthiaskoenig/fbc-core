@@ -7,12 +7,15 @@ flux variability analysis, single reaction deletion and single gene deletion.
 It exists to be an independent witness of FROG curation, so two properties come before speed:
 
 - **It runs in the browser.** Everything in the core path builds for `wasm32-unknown-unknown`,
-  with no C or C++ dependency anywhere, and the `wasm32` build gives the same numbers as the
-  native one. A witness that needs a backend is not available to the person checking a model.
+  with no C or C++ dependency anywhere, and the module a page loads gives the same numbers as
+  the native build to within a unit in the last place, which `js/test/parity.test.mjs` checks
+  report against report. A witness that needs a backend is not available to the person checking
+  a model. See [how far the two agree](#how-far-the-browser-and-the-command-line-agree).
 - **It is reproducible.** One algorithm, one thread, no concurrent racing of methods, the same
   settings on `wasm32` as natively, and a test that runs a model ten times and asserts the
-  output is identical. A witness which gives a different answer on the second run is not a
-  witness.
+  output is identical. Each platform repeats itself exactly: two native runs are byte for byte
+  the same, and so are two runs in a page. A witness which gives a different answer on the
+  second run is not a witness.
 
 Parsing is not here: SBML is read by [sbmlsim-sbml](https://crates.io/crates/sbmlsim-sbml), and
 the linear programs are solved by [feasible](https://crates.io/crates/feasible), a pure-Rust
@@ -26,6 +29,51 @@ solver.
 | `fbc-core-lp` | the flux balance linear program, the only place `feasible` is named |
 | `fbc-core-algorithms` | flux balance analysis, flux variability, reaction and gene deletion |
 | `fbc-core-frog` | the four FROG tables as plain data |
+
+## Using it
+
+**Python.** One abi3 wheel per platform, so one wheel serves every supported interpreter.
+
+```bash
+pip install fbc_core
+```
+
+```python
+import fbc_core
+
+tables = fbc_core.frog(open("e_coli_core.xml").read())
+print(len(tables["fva"]), "reactions")
+print(fbc_core.fba(open("e_coli_core.xml").read())[0]["value"])
+```
+
+Every call takes the document as text and gives back plain lists and dictionaries. A refusal is
+an `fbc_core.FbcCoreError` with the engine's own words in it, never a returned error code.
+
+**JavaScript**, in a browser or in Node. The package carries the module and nothing else.
+
+```bash
+npm install fbc-core
+```
+
+```javascript
+import { load } from "fbc-core";
+
+const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
+const tables = await core.frog(modelText);
+```
+
+**The command line.** One subcommand per algorithm, each writing JSON to standard output and
+exiting 0 for a result and 1 for a refusal, whose reason goes to standard error as well.
+
+```bash
+cargo install --git https://github.com/matthiaskoenig/fbc-core fbc-core-cli
+fbc-core frog e_coli_core.xml > e_coli_core.frog.json
+fbc-core fva e_coli_core.xml --reaction R_ACALD --fraction 0.9
+fbc-core fba e_coli_core.xml --exact
+```
+
+**Rust.** `fbc-core-frog` for the four tables, `fbc-core-algorithms` for one at a time, or
+`fbc-core-abi` for the same JSON contract the three bindings above are built on.
 
 ## The light benchmark
 
@@ -51,6 +99,92 @@ call that establishes its own starting basis, so the wild-type solve is paid fou
 subset rather than once; at 0.75 ms each that is about 2.25 ms of the 8.97. Building the linear
 program is not the cost - that is 14 µs. Sharing one warm program across a run needs an
 interface the callers of it will define, so it waits for them.
+
+### In the browser
+
+`docs/demo/` is a page which loads the module, runs this same benchmark over `e_coli_core` and
+shows the four tables. It is a test before it is a demonstration: `js/test/page.spec.mjs` drives
+it in headless chromium from a static server with no cross-origin isolation, checks the growth
+rate against cobrapy's, and asserts that **nothing is fetched once the page has loaded** and
+that nothing at all is fetched from another origin. Build it and run it with
+
+```bash
+cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
+node js/build.mjs && cd js && npm install && npx playwright test
+```
+
+The module is 3.06 MB, 977 kB gzipped, and declares **no imports at all**: it cannot reach a
+network, a file or a clock, because there is nothing for it to call.
+
+| | native | wasmtime | Chromium | cobrapy with GLPK, warm |
+|---|---|---|---|---|
+| reading the document | 4.08 ms | | 6.0 ms | |
+| flux balance analysis | 0.75 ms | 1.02 ms | 1.5 ms | 0.45 ms |
+| flux variability, 10 reactions | 4.43 ms | | 7.0 ms | 2.84 ms |
+| reaction deletion, 10 | 1.83 ms | | 2.4 ms | 1.61 ms |
+| gene deletion, 9 | 1.80 ms | | 2.3 ms | 1.52 ms |
+| **the whole subset** | **8.97 ms** | **13.34 ms** | **13.2 ms** | **6.51 ms** |
+
+Chromium 143, the best of five runs after one to warm the engine, the median of three sessions;
+the browser column is net of reading the document, which every call pays because the contract is
+text in and text out. The whole four-table FROG report of `e_coli_core` takes **102 ms** in the
+page, reading the document included.
+
+**The browser and wasmtime are the same speed here**, 13.2 ms against 13.34 ms, both about
+1.47x native. The stage 0 spike reported 2.3x, and the difference is the native baseline rather
+than the wasm: the spike shared one linear program across all four algorithms and took 6.27 ms
+natively, where this engine builds one per algorithm and takes 8.97 ms. In absolute terms the
+wasm time barely moved, 14.3 ms then against 13.3 ms now.
+
+**Reading the document costs more than any single algorithm**, 4.08 ms against 0.75 ms for the
+flux balance analysis itself. Every call hands the engine the document as text, so a caller
+which runs four algorithms pays it four times. A FROG report is one call and pays it once, which
+is the usage that matters; a caller which wants more than one analysis of one model would want a
+handle to a model that was already read, and the contract has none.
+
+### The exact rational mode
+
+`Mode::Exact` solves the same program in exact rational arithmetic instead of floating point.
+It is an alternative mode a caller asks for, never the default, because the float mode is what
+FROG reports today and what the comparison against cobrapy is against. What it buys is that
+every number is the correctly rounded value of the optimum the solver reached rather than the
+endpoint of a float simplex - the reproducibility that issue #110 of `fbc_curation` went
+looking for. It does not make two *builds* agree bit for bit, and measurably does not: see
+below.
+
+**It costs 1.58x the float mode**, not the orders of magnitude rational arithmetic usually
+implies: 977 µs against 620 µs for the flux balance analysis, measured in one run so the ratio
+is comparable. `feasible` solves in floating point and then repairs and certifies the result in
+rationals, so the exact mode pays for the certification, not for a rational simplex. The whole
+four-table FROG report of `e_coli_core` is exact in about 2.5 seconds.
+
+Every algorithm has an exact twin - `fba_with`, `fva_with`, `reaction_deletion_with`,
+`gene_deletion_with`, `tables_with` - and the tables keep exactly the shape the float mode
+gives them, because their field names and types are what `frog.py` fixes. The rational itself
+is reported in one added field, `FbaResult::exact_value`, as a `"numerator/denominator"`
+string.
+
+### How far the browser and the command line agree
+
+The programme rests on the browser being the same witness as the command line, so this is
+measured rather than asserted. `js/test/parity.test.mjs` runs a whole FROG report of
+`e_coli_core` through the module a page loads and through the native binary and compares all 609
+numbers of the four tables, in both modes.
+
+- **The growth rate is bit for bit identical**, in both modes. That is the number every
+  comparison of two FROG reports starts from, and the test allows it no difference at all.
+- **The native build and `wasm32-wasip1` under wasmtime are bit for bit identical** across the
+  whole report. This is what CI has always checked.
+- **The native build and `wasm32-unknown-unknown` are not.** 12 of the 609 numbers differ in
+  the float mode and 25 in the exact mode, every one of them a flux variability bound or flux,
+  each by one or two units in the last place: about 2e-16 relative, a hundred million times
+  inside the 1e-6 a FROG report is compared at. No curation verdict can turn on it.
+
+**Why the two wasm builds differ is not yet known**, and that is an open question rather than a
+settled one. The same `wasm32-wasip1` module gives identical output under wasmtime and under V8,
+so the runtime is not the cause; the difference is between the two compilations. The test holds
+the gap to 1e-12 relative, so if it ever widened into one that could change a verdict, CI would
+say so.
 
 ## License
 

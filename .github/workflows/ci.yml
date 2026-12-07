@@ -4,6 +4,8 @@ on:
   push:
     branches: [develop, main]
   pull_request:
+  # the release workflow runs this whole file on the tree it is about to publish
+  workflow_call:
 
 env:
   CARGO_TERM_COLOR: always
@@ -12,7 +14,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@master
         with:
           # the toolchain and the targets of rust-toolchain.toml; the browser is a hard
@@ -53,9 +55,39 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
-      - run: cargo clippy --all-targets --all-features --target wasm32-wasip1 -- -D warnings
-      - run: cargo test --all-features --target wasm32-wasip1
-      - run: cargo build --all-features --target wasm32-unknown-unknown
+      # every crate but the python extension, which is a CPython extension module by
+      # definition: pyo3 links against an interpreter, and no wasm target has one. The browser
+      # is served by crates/wasm, which is in these runs.
+      - run: cargo clippy --all-targets --all-features --workspace --exclude fbc-core-python --target wasm32-wasip1 -- -D warnings
+      - run: cargo test --all-features --workspace --exclude fbc-core-python --target wasm32-wasip1
+      - run: cargo build --all-features --workspace --exclude fbc-core-python --target wasm32-unknown-unknown
+
+      # The browser is the requirement the engine exists for, so the page is driven in a real
+      # one on every commit rather than at release time. The module built here is the one the
+      # npm package and the page carry.
+      - run: cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
+      # the native binary the page's numbers are compared against, report by report
+      - run: cargo build -p fbc-core-cli --release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node js/build.mjs
+      # `node --test` takes a glob: a bare directory is resolved as a module and the run fails
+      # in a way that looks like a failing test
+      - run: node --test "js/test/**/*.test.mjs"
+      - run: npm ci
+        working-directory: js
+      - run: npx playwright install --with-deps chromium
+        working-directory: js
+      - run: npx playwright test
+        working-directory: js
+
+      # the python bindings, built by maturin and tested the way a caller uses them
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --group dev ruff check python/
+      - run: uv run --group dev ruff format --check python/
+      - run: uv run --group dev pytest python/tests -q
+
       # the spec asks for the light benchmark on every commit; one sample is enough to
       # show it still runs, and the numbers live in README.md
       - run: cargo bench -p fbc-core-bench --bench light -- --warm-up-time 1 --measurement-time 1

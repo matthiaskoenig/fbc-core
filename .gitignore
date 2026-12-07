@@ -1,5 +1,23 @@
 /target
+# criterion writes its reports relative to the cwd, which under the wasmtime runner is the
+# crate directory rather than the workspace root
+target/
 /.superpowers
 # Cargo.lock IS committed: this workspace promises bit-identical output, and a patch release
 # of the solver would change every number with nothing recording which version produced the
 # constants the tests compare against
+/.venv
+__pycache__/
+# the extension module, built in place by `maturin develop`
+/python/fbc_core/_core*.so
+/python/fbc_core/_core*.pyd
+# the lock of the dev tools only, as in sbmlsim-core: what a consumer of the wheel
+# resolves against is pyproject.toml, not this
+/uv.lock
+/js/fbc_core.wasm
+/js/node_modules/
+/docs/demo/fbc-core.mjs
+/docs/demo/fbc_core.wasm
+/docs/demo/e_coli_core.xml
+/js/test-results/
+/js/playwright-report/

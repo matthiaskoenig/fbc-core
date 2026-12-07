@@ -8,7 +8,9 @@ mod deletion;
 mod fba;
 mod fva;
 
-pub use deletion::{DeletionRow, gene_deletion, reaction_deletion};
-pub use fba::{FbaResult, fba, fba_all};
-pub use fbc_core_lp::{Basis, Status};
-pub use fva::{FvaRow, fva, row_status};
+pub use deletion::{
+    DeletionRow, gene_deletion, gene_deletion_with, reaction_deletion, reaction_deletion_with,
+};
+pub use fba::{FbaResult, fba, fba_all, fba_all_with, fba_with};
+pub use fbc_core_lp::{Basis, Mode, Status};
+pub use fva::{FvaRow, fva, fva_with, row_status};

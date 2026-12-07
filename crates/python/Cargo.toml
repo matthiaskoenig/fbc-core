@@ -1,0 +1,18 @@
+[package]
+name = "fbc-core-python"
+version.workspace = true
+edition.workspace = true
+# built by maturin into the python package `fbc_core`, not published as a crate
+publish = false
+license.workspace = true
+authors.workspace = true
+description = "The python bindings of fbc-core"
+repository.workspace = true
+
+[lib]
+name = "fbc_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+fbc-core-abi = { path = "../abi", version = "0.1" }
+pyo3 = { workspace = true }
