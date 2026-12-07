@@ -29,7 +29,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 clap = { version = "4", features = ["derive"] }
 # the python extension: abi3 so that one wheel serves every supported interpreter
-pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311"] }
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py312"] }
 criterion = { version = "0.5", default-features = false }
 
 # the module a page loads is this profile. `strip` removes the name and debug sections only,

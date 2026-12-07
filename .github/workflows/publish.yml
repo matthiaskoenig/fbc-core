@@ -89,7 +89,7 @@ jobs:
           ls dist
           test "$(ls dist/*.whl | wc -l)" -eq 1
           # shellcheck disable=SC2086 # the glob of the platform
-          ls dist/fbc_core-"${VERSION}"-cp311-abi3-${{ matrix.platform }}.whl
+          ls dist/fbc_core-"${VERSION}"-cp312-abi3-${{ matrix.platform }}.whl
       - uses: actions/upload-artifact@v7
         with:
           name: wheel-${{ matrix.os }}-${{ matrix.target }}
