@@ -291,55 +291,21 @@ fn archive(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "model.xml".to_string());
 
-    let request = json!({
-        "algorithm": "frog",
-        "fraction_of_optimum": fraction,
-        "mode": mode(exact),
-    });
-    let answer = run_json(&text, &request.to_string());
-    let value: Value = match serde_json::from_str(&answer) {
-        Ok(v) => v,
-        Err(e) => return report(&refusal(format!("the answer could not be read: {e}"))),
+    let mode = if exact {
+        fbc_core::Mode::Exact
+    } else {
+        fbc_core::Mode::Float
     };
-    let Some(tables) = value["result"].get("ok") else {
-        return report(&answer);
+    let options = fbc_core::ReportOptions {
+        key: key.to_string(),
+        date,
+        environment: None,
     };
-
-    let spec = json!({
-        "filename": filename,
-        "model": text,
-        "reports": [{
-            "key": key,
-            "metadata": {
-                "frog_version": "0.0.2",
-                "model_filename": filename,
-                "model_md5": fbc_core_omex::md5_of(text.as_bytes()),
-                "model_sha256": fbc_core_omex::sha256_of(text.as_bytes()),
-                "frog_id": key,
-                "frog_date": date.unwrap_or_else(today),
-                "software": {
-                    "frog": {
-                        "name": "fbc-core",
-                        "version": env!("CARGO_PKG_VERSION"),
-                        "url": "https://github.com/matthiaskoenig/fbc-core",
-                    },
-                    "solver": {
-                        "name": env!("FBC_CORE_SOLVER"),
-                        "version": env!("FBC_CORE_SOLVER_VERSION"),
-                    },
-                },
-                "environment": std::env::consts::OS,
-            },
-            "objective": tables["objective"],
-            "fva": tables["fva"],
-            "reaction_deletion": tables["reaction_deletion"],
-            "gene_deletion": tables["gene_deletion"],
-        }],
-    });
-
-    let bytes = match fbc_core_abi::archive::write(&spec.to_string()) {
+    let bytes = match fbc_core::frog_with(&text, fraction, mode)
+        .and_then(|tables| fbc_core::archive(&filename, &text, &tables, &options))
+    {
         Ok(bytes) => bytes,
-        Err(message) => return report(&refusal(message)),
+        Err(error) => return report(&refusal(error.to_string())),
     };
     match std::fs::write(output, &bytes) {
         Ok(()) => {
@@ -354,30 +320,6 @@ fn archive(
             output.display()
         ))),
     }
-}
-
-/// Today, as the metadata schema writes a date.
-///
-/// The clock is the command line's to reach, never the engine's: the wasm module has none, and
-/// a report's date is a parameter there.
-fn today() -> String {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    let days = seconds / 86_400;
-    // Days since 1970-01-01 to a civil date, by Howard Hinnant's algorithm.
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// A failure of this program, in the shape the contract gives every other failure.

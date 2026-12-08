@@ -219,13 +219,13 @@ jobs:
           fi
           npm publish --provenance --access public
 
-  # There is deliberately no crates.io job. The five library crates and the command line carry
-  # the metadata to be published there and the names are free, but crates.io needs a trusted
+  # There is deliberately no crates.io job. The library crates and the command line carry the
+  # metadata to be published there and the names are free, but crates.io needs a trusted
   # publisher of its own, and a job for a registry which is not configured would fail AFTER
   # PyPI had already published - a half-released version is worse than an unreleased one. To
   # add it: configure the trusted publisher on crates.io, then a job needing `package` which
-  # runs `cargo publish` for crates/model, lp, algorithms, frog, abi and cli in that order,
-  # since each depends on the ones before it.
+  # runs `cargo publish` for crates/model, lp, algorithms, frog, omex, core, abi and cli in
+  # that order, since each depends on the ones before it.
   #
   # only once both registries carry the version, so the release of this repository never
   # announces a version which a registry does not have

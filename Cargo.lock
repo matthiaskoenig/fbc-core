@@ -520,9 +520,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fbc-core"
+version = "0.1.5"
+dependencies = [
+ "fbc-core-algorithms",
+ "fbc-core-frog",
+ "fbc-core-lp",
+ "fbc-core-model",
+ "fbc-core-omex",
+ "sbmlsim-sbml",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "fbc-core-abi"
 version = "0.1.5"
 dependencies = [
+ "fbc-core",
  "fbc-core-algorithms",
  "fbc-core-frog",
  "fbc-core-model",
@@ -558,8 +573,8 @@ name = "fbc-core-cli"
 version = "0.1.5"
 dependencies = [
  "clap",
+ "fbc-core",
  "fbc-core-abi",
- "fbc-core-omex",
  "serde_json",
 ]
 

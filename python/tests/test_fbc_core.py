@@ -86,3 +86,34 @@ def test_the_package_names_its_solver_and_its_version() -> None:
     assert re.fullmatch(r"\d+\.\d+\.\d+.*", fbc_core.SOLVER_VERSION), (
         fbc_core.SOLVER_VERSION
     )
+
+
+def test_a_report_archive_reads_back_with_the_engine_and_solver_named(model_text):
+    tables = fbc_core.frog(model_text)
+    omex = fbc_core.archive(
+        model_text, tables, filename="e_coli_core.xml", key="curator"
+    )
+    assert isinstance(omex, bytes)
+
+    contents = fbc_core.read_archive(omex)
+    assert contents["filename"] == "e_coli_core.xml"
+    assert contents["model"] == model_text
+    [found] = contents["reports"]
+    assert found["key"] == "curator"
+    metadata = found["report"]["metadata"]
+    assert metadata["software"]["frog"] == {
+        "name": "fbc-core",
+        "version": fbc_core.__version__,
+        "url": "https://github.com/matthiaskoenig/fbc-core",
+    }
+    assert metadata["software"]["solver"] == {
+        "name": fbc_core.SOLVER,
+        "version": fbc_core.SOLVER_VERSION,
+    }
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", metadata["frog_date"])
+    assert len(found["report"]["fva"]) == len(tables["fva"])
+
+
+def test_what_is_not_an_archive_is_refused_in_words():
+    with pytest.raises(fbc_core.FbcCoreError):
+        fbc_core.read_archive(b"not a zip")

@@ -14,6 +14,18 @@ use feasible::{Constr, Method, Model as FeasibleModel, Options, Outcome, Sense, 
 
 pub use feasible::Basis;
 
+/// The linear programming solver every program here is solved with.
+///
+/// A FROG report names the solver which produced it and that solver's version, and both are
+/// required. `feasible` is linked in rather than installed beside the engine, so nothing at run
+/// time can be asked which version it is: the workspace pins it exactly, and
+/// `tests/solver.rs` holds [`SOLVER_VERSION`] to the pin and to the lock file, so the two
+/// cannot drift apart.
+pub const SOLVER: &str = "feasible";
+
+/// The version of [`SOLVER`] compiled in.
+pub const SOLVER_VERSION: &str = "0.4.0";
+
 mod exact;
 
 /// Which arithmetic a solve uses.

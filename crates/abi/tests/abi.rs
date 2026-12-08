@@ -319,3 +319,18 @@ fn a_description_of_a_model_with_no_genes_lists_none() {
             .is_empty()
     );
 }
+
+#[test]
+fn about_needs_no_document_and_names_the_solver() {
+    let v = json("", r#"{"algorithm":"about"}"#);
+    let about = &v["result"]["ok"];
+    assert_eq!(about["version"], fbc_core::VERSION, "{v}");
+    assert_eq!(about["solver"], fbc_core::SOLVER);
+    assert_eq!(about["solver_version"], fbc_core::SOLVER_VERSION);
+    assert_eq!(about["abi_version"], 1);
+    assert_eq!(about["software"]["frog"]["name"], "fbc-core");
+    assert_eq!(
+        about["software"]["solver"]["version"],
+        fbc_core::SOLVER_VERSION
+    );
+}

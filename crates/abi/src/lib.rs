@@ -29,8 +29,11 @@ use fbc_core_frog::{FrogTables, tables_with};
 use fbc_core_model::FbcModel;
 pub mod archive;
 
+/// The solver compiled in, and its version, for a binding that states them without asking.
+pub use fbc_core::{SOLVER, SOLVER_VERSION};
+
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The version of this contract. A caller reads it to know what the other fields mean.
 pub const ABI_VERSION: u32 = 1;
@@ -86,6 +89,12 @@ pub enum Request {
     /// itself could miss a row, and a FROG report missing a row is not a report. This costs
     /// one read of the document and no linear programme.
     Describe {},
+    /// What the engine is: its version, its solver's, and the record a report of it carries.
+    ///
+    /// The only request that needs no document. A FROG report names the software that produced
+    /// it and the solver that software used, each with a version, and a binding asks here rather
+    /// than keeping its own copy of either.
+    About {},
     /// All four FROG tables, over the whole model.
     Frog {
         #[serde(default = "one")]
@@ -145,6 +154,9 @@ impl Response {
 /// optimum - is an [`Outcome::Error`]. This returns no `Result` and panics for nothing a caller
 /// can write, which is what makes it safe to put behind a foreign function boundary.
 pub fn run(model_text: &str, request: &Request) -> Response {
+    if let Request::About {} = request {
+        return Response::ok(about_json());
+    }
     let document = match sbmlsim_sbml::read(model_text) {
         Ok(d) => d,
         Err(e) => return Response::error(format!("the document could not be read: {e}")),
@@ -183,6 +195,7 @@ pub fn run_json(model_text: &str, request_json: &str) -> String {
 /// Resolves the names a request carries and runs the algorithm.
 fn dispatch(model: &FbcModel, model_id: &str, request: &Request) -> Result<Value, String> {
     match request {
+        Request::About {} => Ok(about_json()),
         Request::Describe {} => Ok(describe_json(model, model_id)),
         Request::Fba { objective, mode } => {
             let rows = match objective {
@@ -201,7 +214,7 @@ fn dispatch(model: &FbcModel, model_id: &str, request: &Request) -> Result<Value
             reactions,
             mode,
         } => {
-            let fraction = fraction(*fraction_of_optimum)?;
+            let fraction = fbc_core_algorithms::fraction_of_optimum(*fraction_of_optimum)?;
             let o = active_or(model, objective)?;
             let subset = reaction_subset(model, reactions)?;
             let rows = fva_with(model, o, fraction, &subset, *mode);
@@ -231,29 +244,27 @@ fn dispatch(model: &FbcModel, model_id: &str, request: &Request) -> Result<Value
             fraction_of_optimum,
             mode,
         } => {
-            let tables = tables_with(model, model_id, fraction(*fraction_of_optimum)?, *mode);
+            let tables = tables_with(
+                model,
+                model_id,
+                fbc_core_algorithms::fraction_of_optimum(*fraction_of_optimum)?,
+                *mode,
+            );
             Ok(frog_json(&tables))
         }
     }
 }
 
-/// The fraction of the optimum an objective may be held at.
-///
-/// Outside 0 to 1 this is not a relaxation at all. The fraction multiplies the optimum as a
-/// signed number, which is what cobrapy does, so a negative one *loosens* the held objective
-/// instead of constraining it: every row then reports the bounds of the whole feasible set
-/// rather than of the optimal face, and the table that comes back looks exactly like a correct
-/// one while being several times too wide. Above 1 it demands more than the optimum, and every
-/// row comes back infeasible. Neither is a question anyone means to ask, so neither is answered.
-fn fraction(value: f64) -> Result<f64, String> {
-    if value.is_finite() && (0.0..=1.0).contains(&value) {
-        Ok(value)
-    } else {
-        Err(format!(
-            "fraction_of_optimum is {value}, and it has to be a number from 0 to 1: outside \
-             that range it does not relax the objective, it changes which problem is solved"
-        ))
-    }
+/// The answer to [`Request::About`].
+fn about_json() -> Value {
+    json!({
+        "version": fbc_core::VERSION,
+        "solver": fbc_core::SOLVER,
+        "solver_version": fbc_core::SOLVER_VERSION,
+        "abi_version": ABI_VERSION,
+        "frog_version": fbc_core::FROG_VERSION,
+        "software": fbc_core::software(),
+    })
 }
 
 /// The index of the named objective, or the model's active one.

@@ -35,6 +35,7 @@ together and of what a FROG report holds.
 
 | Crate | What it does |
 |---|---|
+| `fbc-core` | the one dependency a Rust program needs: `frog`, `archive`, and everything below |
 | `fbc-core-model` | the model: identifiers, stoichiometry, resolved flux bounds, gene associations |
 | `fbc-core-lp` | the flux balance linear program, the only place `feasible` is named |
 | `fbc-core-algorithms` | flux balance analysis, flux variability, reaction and gene deletion |
@@ -44,44 +45,38 @@ together and of what a FROG report holds.
 
 ## A FROG analysis
 
-Each of these gives the four tables of a FROG report of one SBML model. The Rust and the
-JavaScript one are whole programs in the repository, which CI runs on every commit.
+The same two steps in every language: the four tables of a FROG report, then the whole report -
+the tables and the record of what produced them, which names fbc-core and its solver with their
+versions - as a COMBINE archive. The Rust and the JavaScript examples are whole programs in the
+repository, which CI runs on every commit.
 
 ### Rust
 
-[`crates/frog/examples/frog.rs`](crates/frog/examples/frog.rs). The crates are not on crates.io
-yet, so a project depends on them from the repository:
+[`crates/core/examples/frog.rs`](crates/core/examples/frog.rs). The crates are not on crates.io
+yet, so a project depends on the repository:
 
 ```toml
 [dependencies]
-fbc-core-frog = { git = "https://github.com/matthiaskoenig/fbc-core" }
-fbc-core-model = { git = "https://github.com/matthiaskoenig/fbc-core" }
-sbmlsim-sbml = "0.73"
-serde_json = "1"
+fbc-core = { git = "https://github.com/matthiaskoenig/fbc-core" }
 ```
 
 ```rust
-use fbc_core_frog::tables;
-use fbc_core_model::FbcModel;
+let text = std::fs::read_to_string("e_coli_core.xml")?;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let text = std::fs::read_to_string("e_coli_core.xml")?;
-    let document = sbmlsim_sbml::read(&text)?;
-    let model = FbcModel::from_sbml(&document.model)?;
+let tables = fbc_core::frog(&text)?;
+println!("{:?}", tables.objective[0].value);
 
-    let model_id = document.model.id.clone().unwrap_or_default();
-    let frog = tables(&model, &model_id, 1.0);
-    println!("{}", serde_json::to_string_pretty(&frog)?);
-    Ok(())
-}
+let options = fbc_core::ReportOptions::default();
+let archive = fbc_core::archive("e_coli_core.xml", &text, &tables, &options)?;
+std::fs::write("e_coli_core.omex", archive)?;
 ```
 
 ```bash
-cargo run --release -p fbc-core-frog --example frog -- \
-    crates/model/tests/data/e_coli_core.xml > e_coli_core.frog.json
+cargo run --release -p fbc-core --example frog -- \
+    crates/model/tests/data/e_coli_core.xml e_coli_core.omex
 ```
 
-See [Rust](https://matthiaskoenig.github.io/fbc-core/rust/) for what each crate offers.
+See [Rust](https://matthiaskoenig.github.io/fbc-core/rust/) for the rest of the crate.
 
 ### JavaScript
 
@@ -93,16 +88,21 @@ npm install fbc-core
 ```
 
 ```javascript
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { load } from "fbc-core";
 
 const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
-const tables = await core.frog(await readFile("e_coli_core.xml", "utf8"));
-console.log(tables.objective[0].value, tables.fva.length);
+const modelText = await readFile("e_coli_core.xml", "utf8");
+
+const tables = await core.frog(modelText);
+console.log(tables.objective[0].value);
+
+const archive = await core.archive(modelText, tables, { filename: "e_coli_core.xml" });
+await writeFile("e_coli_core.omex", archive);
 ```
 
 ```bash
-node js/examples/frog.mjs crates/model/tests/data/e_coli_core.xml > e_coli_core.frog.json
+node js/examples/frog.mjs crates/model/tests/data/e_coli_core.xml e_coli_core.omex
 ```
 
 See [JavaScript](https://matthiaskoenig.github.io/fbc-core/javascript/) for the other calls and a
@@ -119,8 +119,13 @@ pip install fbc_core
 ```python
 import fbc_core
 
-tables = fbc_core.frog(open("e_coli_core.xml").read())
-print(len(tables["fva"]), "reactions")
+model_text = open("e_coli_core.xml").read()
+
+tables = fbc_core.frog(model_text)
+print(tables["objective"][0]["value"])
+
+archive = fbc_core.archive(model_text, tables, filename="e_coli_core.xml")
+open("e_coli_core.omex", "wb").write(archive)
 ```
 
 Every call takes the document as text and gives back plain lists and dictionaries. A refusal is
@@ -129,8 +134,8 @@ an `fbc_core.FbcCoreError` with the engine's own words in it, never a returned e
 ### The command line
 
 One subcommand per algorithm, each writing JSON to standard output and exiting 0 for a result
-and 1 for a refusal, whose reason goes to standard error as well. `archive` writes a whole FROG
-report, the tables and the record of what produced them, as a COMBINE archive.
+and 1 for a refusal, whose reason goes to standard error as well. `archive` is both steps at
+once.
 
 ```bash
 cargo install --git https://github.com/matthiaskoenig/fbc-core fbc-core-cli
@@ -139,6 +144,21 @@ fbc-core frog e_coli_core.xml > e_coli_core.frog.json
 fbc-core fva e_coli_core.xml --reaction R_ACALD --fraction 0.9
 fbc-core fba e_coli_core.xml --exact
 ```
+
+### What a report says produced it
+
+Every binding says which engine and which solver it is, with their versions, which is what a
+report's `metadata.json` records:
+
+| | the engine | the solver |
+|---|---|---|
+| Rust | `fbc_core::VERSION` | `fbc_core::SOLVER`, `fbc_core::SOLVER_VERSION` |
+| JavaScript | `core.about.version` | `core.about.solver`, `core.about.solverVersion` |
+| Python | `fbc_core.__version__` | `fbc_core.SOLVER`, `fbc_core.SOLVER_VERSION` |
+| command line | `fbc-core --version` | in every archive's `metadata.json` |
+
+`feasible` is linked in rather than installed beside the engine, so its version cannot be looked
+up at run time; the workspace pins it exactly, and a test holds the constant to the pin.
 
 ## The light benchmark
 

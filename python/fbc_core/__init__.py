@@ -10,16 +10,23 @@ same numbers on every platform, at a cost of about 1.6x, and the optimum additio
 ``"numerator/denominator"`` string. It is an alternative mode a caller asks for, never the
 default.
 
+Two more calls write a FROG report, the tables and the record of what produced them, as a
+COMBINE archive and read one back.
+
 Example:
     >>> import fbc_core
-    >>> tables = fbc_core.frog(open("e_coli_core.xml").read())
+    >>> model_text = open("e_coli_core.xml").read()
+    >>> tables = fbc_core.frog(model_text)
     >>> len(tables["fva"])
     95
+    >>> omex = fbc_core.archive(model_text, tables, filename="e_coli_core.xml")
 """
 
 from __future__ import annotations
 
+import datetime
 import json
+import platform
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -31,11 +38,13 @@ __all__ = [
     "SOLVER_VERSION",
     "FbcCoreError",
     "__version__",
+    "archive",
     "fba",
     "frog",
     "fva",
     "gene_deletion",
     "reaction_deletion",
+    "read_archive",
 ]
 
 #: The version of the engine's JSON contract, which every answer carries.
@@ -248,3 +257,71 @@ def frog(
             "mode": mode,
         },
     )
+
+
+def archive(
+    model_text: str,
+    tables: dict[str, list[Row]],
+    filename: str = "model.xml",
+    *,
+    key: str = "fbc-core",
+    date: str | None = None,
+    environment: str | None = None,
+) -> bytes:
+    """A FROG report of the model, as the bytes of a COMBINE archive.
+
+    The archive carries the model as its master entry and the report under ``./FROG/<key>``:
+    the four tables and ``metadata.json``, which names this engine and its solver with their
+    versions. Where each file goes and how it is declared is the engine's decision, so the
+    archive is the one the command line and a page write.
+
+    Args:
+        model_text: The SBML document the tables are of.
+        tables: The four tables, as :func:`frog` gave them for this document.
+        filename: What the archive calls the model, and what the report is about.
+        key: The report's directory under ``./FROG`` and its id; normally the curator's name.
+        date: The day the report is dated, as ``YYYY-MM-DD``; today by default.
+        environment: Where it ran; the platform by default.
+
+    Returns:
+        The archive.
+
+    Raises:
+        FbcCoreError: The archive could not be written.
+    """
+    spec = {
+        "filename": filename,
+        "model": model_text,
+        "reports": [
+            {
+                "key": key,
+                "date": date or datetime.date.today().isoformat(),
+                "environment": environment or platform.platform(),
+                **tables,
+            }
+        ],
+    }
+    try:
+        return bytes(_core.write_archive(json.dumps(spec)))
+    except ValueError as error:
+        raise FbcCoreError(str(error)) from None
+
+
+def read_archive(data: bytes) -> dict[str, Any]:
+    """The model a COMBINE archive is about, and every FROG report in it.
+
+    Args:
+        data: The archive.
+
+    Returns:
+        ``filename`` and ``model``, the document's name and text, and ``reports``: one entry per
+        report, with its ``key``, its ``location`` and the ``report`` itself, whose
+        ``metadata`` and four tables are in the shape :func:`frog` gives.
+
+    Raises:
+        FbcCoreError: The bytes are not an archive this engine can read.
+    """
+    try:
+        return json.loads(_core.read_archive(data))
+    except ValueError as error:
+        raise FbcCoreError(str(error)) from None

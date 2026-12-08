@@ -48,9 +48,9 @@ fn read_archive(py: Python<'_>, archive: &[u8]) -> PyResult<String> {
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("ABI_VERSION", fbc_core_abi::ABI_VERSION)?;
-    // a FROG report names the solver and its version; both are fixed when this module is built
-    m.add("SOLVER", env!("FBC_CORE_SOLVER"))?;
-    m.add("SOLVER_VERSION", env!("FBC_CORE_SOLVER_VERSION"))?;
+    // a FROG report names the solver and its version; both are the engine's, compiled in
+    m.add("SOLVER", fbc_core_abi::SOLVER)?;
+    m.add("SOLVER_VERSION", fbc_core_abi::SOLVER_VERSION)?;
     m.add_function(wrap_pyfunction!(run_json, m)?)?;
     m.add_function(wrap_pyfunction!(write_archive, m)?)?;
     m.add_function(wrap_pyfunction!(read_archive, m)?)?;

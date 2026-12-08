@@ -12,6 +12,9 @@ model_text = open("e_coli_core.xml").read()
 tables = fbc_core.frog(model_text)
 print(len(tables["fva"]), "reactions")
 print(fbc_core.fba(model_text)[0]["value"])
+
+archive = fbc_core.archive(model_text, tables, filename="e_coli_core.xml")
+open("e_coli_core.omex", "wb").write(archive)
 ```
 
 ## The four analyses
@@ -42,6 +45,21 @@ default.
 `gene_deletion`, with the column names the FROG specification fixes rather than the ones above -
 see [The FROG report](frog.md).
 
+## The report as an archive
+
+```python
+fbc_core.archive(
+    model_text, tables, filename="model.xml", key="fbc-core", date=None, environment=None
+)
+fbc_core.read_archive(data)
+```
+
+`archive` writes the whole report as the bytes of a COMBINE archive: the model as its master
+entry, and under `./FROG/<key>` the four tables and `metadata.json`, which names this engine and
+its solver with their versions. `date` is today and `environment` the platform unless given.
+`read_archive` gives back the model's `filename` and text, and every report in the archive with
+its `key`, its `metadata` and its four tables. See [The FROG report](frog.md) for the layout.
+
 ## Refusals
 
 A document the engine will not accept raises `FbcCoreError` with the engine's own words in it.
@@ -68,8 +86,8 @@ fbc_core.ABI_VERSION      # the version of the JSON contract
 
 A FROG report names the software that produced it and the solver that software used, each with
 a version, and both fields are required to be present. `feasible` is linked into the wheel
-rather than installed beside it, so its version cannot be looked up at run time: it is read from
-the workspace lock file when the module is built.
+rather than installed beside it, so its version cannot be looked up at run time: the engine pins
+it exactly and states the pin, and a test holds the two together.
 
 ## Types
 
