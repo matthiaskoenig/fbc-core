@@ -13,6 +13,10 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Without this a hung step waits out GitHub's six hour default. Installing the browser
+    # hung on 2026-12-08 and held a release for twenty minutes before anyone looked; the
+    # whole job takes about ten, so half an hour is slack rather than a limit.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
