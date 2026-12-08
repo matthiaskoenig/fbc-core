@@ -30,13 +30,15 @@ through the same JSON contract.
 
 === "Rust"
 
-    ```bash
-    cargo add fbc-core-frog      # the four FROG tables
-    cargo add fbc-core-algorithms # one algorithm at a time
-    cargo add fbc-core-abi        # the JSON contract the bindings use
+    ```toml
+    [dependencies]
+    fbc-core-frog = { git = "https://github.com/matthiaskoenig/fbc-core" }
+    fbc-core-model = { git = "https://github.com/matthiaskoenig/fbc-core" }
+    sbmlsim-sbml = "0.73"
     ```
 
-    The library crates are published to crates.io by hand, in dependency order.
+    The library crates are not on crates.io yet, so a project depends on them from the
+    repository. See [Rust](rust.md) for a whole FROG analysis with them.
 
 ## Python version support
 

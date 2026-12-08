@@ -1,11 +1,11 @@
 # fbc-core
 
 [![ci](https://github.com/matthiaskoenig/fbc-core/actions/workflows/ci.yml/badge.svg)](https://github.com/matthiaskoenig/fbc-core/actions/workflows/ci.yml)
-[![PyPI version](https://img.shields.io/pypi/v/fbc-core.svg)](https://pypi.org/project/fbc_core/)
-[![Python versions](https://img.shields.io/pypi/pyversions/fbc-core.svg)](https://pypi.org/project/fbc_core/)
-[![npm version](https://img.shields.io/npm/v/fbc-core.svg)](https://www.npmjs.com/package/fbc-core)
-[![Documentation](https://img.shields.io/badge/documentation-fbc--core-blue.svg)](https://matthiaskoenig.github.io/fbc-core/)
-[![License: MIT](https://img.shields.io/pypi/l/fbc-core.svg)](https://opensource.org/licenses/MIT)
+[![docs](https://github.com/matthiaskoenig/fbc-core/actions/workflows/docs.yml/badge.svg)](https://matthiaskoenig.github.io/fbc-core/)
+[![PyPI](https://img.shields.io/pypi/v/fbc-core.svg?logo=pypi&logoColor=white&label=PyPI)](https://pypi.org/project/fbc_core/)
+[![npm](https://img.shields.io/npm/v/fbc-core.svg?logo=npm&logoColor=white&label=npm)](https://www.npmjs.com/package/fbc-core)
+[![python](https://img.shields.io/pypi/pyversions/fbc-core.svg?logo=python&logoColor=white&label=python)](https://pypi.org/project/fbc_core/)
+[![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Rust engine for the SBML Level 3 package `fbc` (flux balance constraints) and the algorithms
 a [FROG](https://www.ebi.ac.uk/biomodels/curation/frog) report needs: flux balance analysis,
@@ -28,6 +28,9 @@ Parsing is not here: SBML is read by [sbmlsim-sbml](https://crates.io/crates/sbm
 the linear programs are solved by [feasible](https://crates.io/crates/feasible), a pure-Rust
 solver.
 
+Documentation: https://matthiaskoenig.github.io/fbc-core/, with drawings of how the crates fit
+together and of what a FROG report holds.
+
 ## Crates
 
 | Crate | What it does |
@@ -35,11 +38,79 @@ solver.
 | `fbc-core-model` | the model: identifiers, stoichiometry, resolved flux bounds, gene associations |
 | `fbc-core-lp` | the flux balance linear program, the only place `feasible` is named |
 | `fbc-core-algorithms` | flux balance analysis, flux variability, reaction and gene deletion |
-| `fbc-core-frog` | the four FROG tables as plain data |
+| `fbc-core-frog` | the four FROG tables as plain data, and the files of a report |
+| `fbc-core-omex` | FROG reports in and out of a COMBINE archive |
+| `fbc-core-abi` | the JSON contract the command line, Python and JavaScript are built on |
 
-## Using it
+## A FROG analysis
 
-**Python.** One abi3 wheel per platform, so one wheel serves every supported interpreter.
+Each of these gives the four tables of a FROG report of one SBML model. The Rust and the
+JavaScript one are whole programs in the repository, which CI runs on every commit.
+
+### Rust
+
+[`crates/frog/examples/frog.rs`](crates/frog/examples/frog.rs). The crates are not on crates.io
+yet, so a project depends on them from the repository:
+
+```toml
+[dependencies]
+fbc-core-frog = { git = "https://github.com/matthiaskoenig/fbc-core" }
+fbc-core-model = { git = "https://github.com/matthiaskoenig/fbc-core" }
+sbmlsim-sbml = "0.73"
+serde_json = "1"
+```
+
+```rust
+use fbc_core_frog::tables;
+use fbc_core_model::FbcModel;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let text = std::fs::read_to_string("e_coli_core.xml")?;
+    let document = sbmlsim_sbml::read(&text)?;
+    let model = FbcModel::from_sbml(&document.model)?;
+
+    let model_id = document.model.id.clone().unwrap_or_default();
+    let frog = tables(&model, &model_id, 1.0);
+    println!("{}", serde_json::to_string_pretty(&frog)?);
+    Ok(())
+}
+```
+
+```bash
+cargo run --release -p fbc-core-frog --example frog -- \
+    crates/model/tests/data/e_coli_core.xml > e_coli_core.frog.json
+```
+
+See [Rust](https://matthiaskoenig.github.io/fbc-core/rust/) for what each crate offers.
+
+### JavaScript
+
+[`js/examples/frog.mjs`](js/examples/frog.mjs), in Node. In a browser the same calls run with
+`fbc-core.mjs` and `fbc_core.wasm` served beside the page.
+
+```bash
+npm install fbc-core
+```
+
+```javascript
+import { readFile } from "node:fs/promises";
+import { load } from "fbc-core";
+
+const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
+const tables = await core.frog(await readFile("e_coli_core.xml", "utf8"));
+console.log(tables.objective[0].value, tables.fva.length);
+```
+
+```bash
+node js/examples/frog.mjs crates/model/tests/data/e_coli_core.xml > e_coli_core.frog.json
+```
+
+See [JavaScript](https://matthiaskoenig.github.io/fbc-core/javascript/) for the other calls and a
+page.
+
+### Python
+
+One abi3 wheel per platform, so one wheel serves every supported interpreter.
 
 ```bash
 pip install fbc_core
@@ -50,37 +121,24 @@ import fbc_core
 
 tables = fbc_core.frog(open("e_coli_core.xml").read())
 print(len(tables["fva"]), "reactions")
-print(fbc_core.fba(open("e_coli_core.xml").read())[0]["value"])
 ```
 
 Every call takes the document as text and gives back plain lists and dictionaries. A refusal is
 an `fbc_core.FbcCoreError` with the engine's own words in it, never a returned error code.
 
-**JavaScript**, in a browser or in Node. The package carries the module and nothing else.
+### The command line
 
-```bash
-npm install fbc-core
-```
-
-```javascript
-import { load } from "fbc-core";
-
-const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
-const tables = await core.frog(modelText);
-```
-
-**The command line.** One subcommand per algorithm, each writing JSON to standard output and
-exiting 0 for a result and 1 for a refusal, whose reason goes to standard error as well.
+One subcommand per algorithm, each writing JSON to standard output and exiting 0 for a result
+and 1 for a refusal, whose reason goes to standard error as well. `archive` writes a whole FROG
+report, the tables and the record of what produced them, as a COMBINE archive.
 
 ```bash
 cargo install --git https://github.com/matthiaskoenig/fbc-core fbc-core-cli
+fbc-core archive e_coli_core.xml -o e_coli_core.omex
 fbc-core frog e_coli_core.xml > e_coli_core.frog.json
 fbc-core fva e_coli_core.xml --reaction R_ACALD --fraction 0.9
 fbc-core fba e_coli_core.xml --exact
 ```
-
-**Rust.** `fbc-core-frog` for the four tables, `fbc-core-algorithms` for one at a time, or
-`fbc-core-abi` for the same JSON contract the three bindings above are built on.
 
 ## The light benchmark
 
@@ -148,7 +206,7 @@ cargo build -p fbc-core-wasm --release --target wasm32-unknown-unknown
 node js/build.mjs && cd js && npm install && npx playwright test
 ```
 
-The module is 3.06 MB, 977 kB gzipped, and declares **no imports at all**: it cannot reach a
+The module is 3.52 MB, 1.15 MB gzipped, and declares **no imports at all**: it cannot reach a
 network, a file or a clock, because there is nothing for it to call.
 
 | | native | wasmtime | Chromium | cobrapy with GLPK, warm |
@@ -231,4 +289,21 @@ say so.
 
 ## License
 
-MIT.
+- Source code: [MIT](LICENSE)
+- Documentation: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+The module, the wheel and the command line link third-party Rust crates, all under permissive
+licenses: MIT, MIT OR Apache-2.0 (among them the solver `feasible`), and Zlib (`zlib-rs`, the
+compression of the COMBINE archive). `sbmlsim-sbml` and `pymetadata-core` are MIT.
+
+## Funding
+
+Matthias König (MK) was supported by the Federal Ministry of Education and Research (BMBF,
+Germany) within the research network Systems Medicine of the Liver (LiSyM, grant number
+031L0054). MK is supported by the Federal Ministry of Education and Research (BMBF, Germany)
+within ATLAS by grant number 031L0304B and by the German Research Foundation (DFG) within the
+Research Unit Program FOR 5151 QuaLiPerF (Quantifying Liver Perfusion-Function Relationship in
+Complex Resection - A Systems Medicine Approach) by grant number 436883643 and by grant number
+465194077 (Priority Programme SPP 2311, Subproject SimLivA).
+
+© 2026 Matthias König

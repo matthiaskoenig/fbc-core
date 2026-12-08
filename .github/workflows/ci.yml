@@ -55,6 +55,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo test --all-features
+      # the Rust example of the documentation, run as a reader runs it, so that it cannot rot
+      - run: cargo run --release -p fbc-core-frog --example frog -- crates/model/tests/data/e_coli_core.xml > /dev/null
       # every crate but the python extension, which is a CPython extension module by
       # definition: pyo3 links against an interpreter, and no wasm target has one. The browser
       # is served by crates/wasm, which is in these runs.

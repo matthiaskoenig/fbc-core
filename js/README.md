@@ -20,6 +20,9 @@ const tables = await core.frog(modelText);
 console.log(tables.objective[0].value, tables.fva.length);
 ```
 
+A whole program that runs a FROG analysis of an SBML file in Node is
+[`js/examples/frog.mjs`](https://github.com/matthiaskoenig/fbc-core/blob/develop/js/examples/frog.mjs).
+
 `load` takes the module as a `WebAssembly.Module`, its bytes, a `Response`, or a URL. In a page
 a URL is fetched and compiled as it streams; in Node a `file:` URL is read, because Node's
 `fetch` does not implement that scheme.
@@ -70,7 +73,7 @@ console.log(rows[0].exact_value); // "numerator/denominator"
 takes about **102 ms**, reading the document included. Reading the document is about 6 ms of
 that and every call pays it, because the contract is text in and text out.
 
-The module is 3.06 MB, 977 kB gzipped.
+The module is 3.52 MB, 1.15 MB gzipped.
 
 ## Where the rest is
 
