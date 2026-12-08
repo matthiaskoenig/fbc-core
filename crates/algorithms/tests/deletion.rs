@@ -5,6 +5,7 @@ use fbc_core_model::FbcModel;
 
 const MODEL: &str = "../model/tests/data/e_coli_core.xml";
 const NO_GENES: &str = "../model/tests/data/e_coli_core_no_genes.xml";
+const IJR904: &str = "../model/tests/data/iJR904.xml";
 
 fn from_str(text: &str) -> FbcModel {
     FbcModel::from_sbml(&sbmlsim_sbml::read(text).unwrap().model).unwrap()
@@ -12,6 +13,10 @@ fn from_str(text: &str) -> FbcModel {
 
 fn ecoli() -> FbcModel {
     from_str(&std::fs::read_to_string(MODEL).unwrap())
+}
+
+fn ijr904() -> FbcModel {
+    from_str(&std::fs::read_to_string(IJR904).unwrap())
 }
 
 fn no_genes() -> FbcModel {
@@ -251,4 +256,70 @@ fn ten_runs_of_every_algorithm_give_bit_identical_output() {
         ));
     }
     assert_eq!(seen.len(), 1, "the light subset is not reproducible");
+}
+
+/// The reactions whose deletion a solve given the wild type's basis cannot do.
+///
+/// Each of these seven ends in `no acceptable pivot in the dual simplex` when the solve starts
+/// from that basis, and in zero growth when it starts from the logical one. HiGHS 1.16.1, through
+/// cobrapy, reports zero growth for all seven, which is what they are: deleting a reaction that
+/// biomass needs leaves a model that still satisfies its maintenance demand and grows by nothing.
+const LETHAL_IN_IJR904: [&str; 7] = [
+    "R_DHPPDA2",
+    "R_GTPCII2",
+    "R_PMDPHT",
+    "R_PNTK",
+    "R_RBFK",
+    "R_RBFSa",
+    "R_RBFSb",
+];
+
+/// The gene products of iJR904 whose deletion the same solve cannot do.
+const LETHAL_GENES_IN_IJR904: [&str; 4] = ["G_b0415", "G_b1277", "G_b1662", "G_b3974"];
+
+#[test]
+fn a_lethal_reaction_deletion_is_zero_growth_and_not_infeasible() {
+    // a deletion that leaves no feasible point is a different claim from one that leaves no
+    // growth, and the specification asks for the difference, so a solve that cannot be done is
+    // not allowed to stand as the first of them
+    let m = ijr904();
+    let picked: Vec<usize> = LETHAL_IN_IJR904
+        .iter()
+        .map(|id| m.reactions.iter().position(|r| r == id).expect(id))
+        .collect();
+    let rows = reaction_deletion(&m, m.active_objective, &picked);
+    assert_eq!(rows.len(), LETHAL_IN_IJR904.len());
+    for row in &rows {
+        assert_eq!(
+            row.status,
+            Status::Optimal,
+            "{} is {:?}",
+            row.id,
+            row.status
+        );
+        let value = row.value.expect("a value");
+        assert!(value.abs() < 1e-6, "{} grew by {value}", row.id);
+    }
+}
+
+#[test]
+fn a_lethal_gene_deletion_is_zero_growth_and_not_infeasible() {
+    let m = ijr904();
+    let picked: Vec<usize> = LETHAL_GENES_IN_IJR904
+        .iter()
+        .map(|id| m.gene_products.iter().position(|g| g.id == *id).expect(id))
+        .collect();
+    let rows = gene_deletion(&m, m.active_objective, &picked);
+    assert_eq!(rows.len(), LETHAL_GENES_IN_IJR904.len());
+    for row in &rows {
+        assert_eq!(
+            row.status,
+            Status::Optimal,
+            "{} is {:?}",
+            row.id,
+            row.status
+        );
+        let value = row.value.expect("a value");
+        assert!(value.abs() < 1e-6, "{} grew by {value}", row.id);
+    }
 }

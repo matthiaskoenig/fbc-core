@@ -127,6 +127,34 @@ pub struct Lp {
     objective_terms: Vec<Var>,
 }
 
+/// The relative tolerance every solve judges feasibility and optimality to.
+///
+/// `feasible` defaults to `1e-7`, and this is an order of magnitude tighter, which these programs
+/// need for correctness before speed.
+///
+/// Eleven single deletions of `iJR904` fail at the default from the wild type's basis, each
+/// ending in `no acceptable pivot in the dual simplex` after one to three seconds. The retry a
+/// float solve makes without its basis rescues nine of them; `R_PNTK` and the gene `G_b3974` that carries it it
+/// cannot, because at the default they solve from no basis and no presolve setting at all. A FROG
+/// report has nowhere to put a solve that failed, because the specification's status is either
+/// optimal or infeasible, so what the default produces is a report claiming two deletions leave
+/// no feasible point when what they leave is no growth. At this value all eleven solve from the
+/// wild type's basis, and the test over them takes 0.55 s rather than 56.59 s.
+///
+/// It is also what lets flux variability hold a thin face. Over the 2150 subproblems of that
+/// model, at the face `fbc-core-algorithms` holds:
+///
+/// | tolerance | each solve | iterations a solve | subproblems left unsolved |
+/// |---|---|---|---|
+/// | `1e-7`, the default | 28.9 ms | 482 | 1 |
+/// | `1e-8` | 18.6 ms | 324 | 0 |
+/// | `1e-9` | 23.9 ms | 253 | 1 |
+///
+/// So tighter is not better, and the row below this one is why: at `1e-9` that face leaves a
+/// subproblem unsolved again and the `R_PNTK` deletion fails from every start basis. This is not
+/// a limit to be approached but a value at which this solver works on these programs.
+pub const FEASIBILITY_TOL: f64 = 1e-8;
+
 /// The settings every solve uses. See the module documentation for why they are these.
 ///
 /// `presolve` is the one setting that depends on the solve rather than being fixed, and it is
@@ -150,7 +178,10 @@ fn options(warm: Option<&Basis>) -> Options {
         .method(Method::Auto)
         .threads(1)
         .concurrent(false)
-        .presolve(warm.is_none());
+        .presolve(warm.is_none())
+        // the third is the integrality tolerance, which is `feasible`'s default: nothing here is
+        // a mixed integer program, and passing it keeps the call to one that names all three
+        .tolerances(FEASIBILITY_TOL, FEASIBILITY_TOL, 1e-6);
     match warm {
         Some(b) => base.warm_start(b.clone()),
         None => base,
@@ -245,8 +276,28 @@ impl Lp {
     }
 
     fn solve_float(&self, warm: Option<&Basis>, want: Want) -> Solved {
-        let opts = options(warm);
-        match self.lp.solve(&opts) {
+        // A basis is a head start and not an answer, so a solve that fails numerically with one
+        // is tried again without it. A basis of the program as it stood before a reaction was
+        // fixed at zero can leave the dual ratio test no acceptable pivot, and the retry is a
+        // cold solve, which presolves as well.
+        //
+        // At [`FEASIBILITY_TOL`] no model here needs this. The single deletions of `iJR904` it
+        // rescues at `feasible`'s default tolerance all solve from the wild type's basis at ours,
+        // and no test in this workspace fails with it taken out. It stays because the failure it
+        // answers is measured rather than imagined, and because of what the alternative reports:
+        // a FROG status is either optimal or infeasible, so a solve this crate gives up on
+        // becomes the claim that a deletion leaves no feasible point. It costs a second solve on
+        // a row that fails and nothing on a row that does not.
+        //
+        // Only an error is retried. A verdict of infeasible is not: a deletion that leaves no
+        // feasible point is an outcome the specification asks for - `R_EX_glc__D_e` of `iJR904`
+        // is one, as HiGHS agrees - and no measurement here has a warm solve reaching that
+        // verdict wrongly.
+        let out = match self.solve_once(warm) {
+            Err(_) if warm.is_some() => self.solve_once(None),
+            out => out,
+        };
+        match out {
             Ok(Outcome::Optimal(s)) => Solved {
                 status: Status::Optimal,
                 objective: Some(s.objective()),
@@ -265,6 +316,11 @@ impl Lp {
             }
             Err(e) => Solved::not_optimal(Status::Other(e.to_string())),
         }
+    }
+
+    /// Solves the program once, with the basis if there is one.
+    fn solve_once(&self, warm: Option<&Basis>) -> Result<Outcome, feasible::Error> {
+        self.lp.solve(&options(warm))
     }
 
     /// A Farkas certificate of infeasibility, as the row multipliers in decimal.
