@@ -19,8 +19,8 @@ mod exact;
 /// Which arithmetic a solve uses.
 ///
 /// `Float` is the default and is what every FROG report is compared against; `Exact` solves the
-/// same program in rational arithmetic, which is slower and reproducible to the bit. See
-/// [`exact`] for what the choice does and does not change.
+/// same program in rational arithmetic, which is slower and reproducible to the bit. The
+/// `exact` module of this crate documents what the choice does and does not change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {

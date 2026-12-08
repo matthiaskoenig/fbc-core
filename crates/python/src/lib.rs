@@ -1,6 +1,6 @@
 //! The python bindings of fbc-core.
 //!
-//! One function, [`run_json`], which is the whole contract of `fbc-core-abi`: text in, text out.
+//! One function, `run_json`, which is the whole contract of `fbc-core-abi`: text in, text out.
 //! Shaping it into keyword arguments and turning a refusal into an exception belong in
 //! `python/fbc_core/__init__.py`, where a Python reader can read them.
 //!
