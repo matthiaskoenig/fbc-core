@@ -335,3 +335,48 @@ fn an_archive_digests_the_document_it_is_actually_carrying() {
         Some(fbc_core_omex::sha256_of(model.text.as_bytes()).as_str())
     );
 }
+
+#[test]
+fn a_report_may_arrive_without_the_fields_the_archive_decides() {
+    // The archive names the document it is carrying and digests its bytes, so a caller
+    // building a report to put in one has nothing useful to say about either. Requiring the
+    // fields anyway made a caller invent values it knew would be thrown away.
+    let bytes = fixture(EXAMPLES[0]);
+    let model = fbc_core_omex::model_in(&bytes).expect("the model");
+    let tables = fbc_core_omex::read(&bytes).expect("the reports")[0]
+        .report
+        .tables
+        .clone();
+
+    let described = serde_json::json!({
+        "frog_version": "0.0.2",
+        "frog_id": "fbc-core",
+        "frog_date": "2026-12-08",
+        "software": { "frog": { "name": "fbc-core", "version": "0.1.5" } },
+        "environment": "a test",
+    });
+    let metadata: fbc_core_frog::FrogMetadata =
+        serde_json::from_value(described).expect("metadata with no model named");
+    assert_eq!(metadata.model_filename, "");
+    assert_eq!(metadata.model_md5, "");
+
+    let written = fbc_core_omex::write(
+        &model,
+        &[ReportEntry {
+            key: "fbc-core".to_string(),
+            report: fbc_core_frog::FrogReport { metadata, tables },
+        }],
+    )
+    .expect("written");
+
+    // What the archive put there instead.
+    let back = &fbc_core_omex::read(&written).expect("read back")[0]
+        .report
+        .metadata;
+    assert_eq!(back.model_filename, model.filename);
+    assert_eq!(back.model_md5, fbc_core_omex::md5_of(model.text.as_bytes()));
+    assert_eq!(
+        back.model_sha256.as_deref(),
+        Some(fbc_core_omex::sha256_of(model.text.as_bytes()).as_str())
+    );
+}
