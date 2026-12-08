@@ -103,9 +103,11 @@ async function instantiate(source) {
   // dropping these files on a web host is exactly how this is meant to be used, so the bytes
   // are the fallback rather than an error the caller has to understand
   try {
-    return (await WebAssembly.instantiateStreaming(response.clone(), {})).instance;
+    return (await WebAssembly.instantiateStreaming(response.clone(), {}))
+      .instance;
   } catch {
-    return (await WebAssembly.instantiate(await response.arrayBuffer(), {})).instance;
+    return (await WebAssembly.instantiate(await response.arrayBuffer(), {}))
+      .instance;
   }
 }
 
@@ -120,8 +122,15 @@ async function instantiate(source) {
  */
 export async function load(source) {
   const instance = await instantiate(source);
-  const { memory, allocate, deallocate, run, archive, archive_contents, last_error } =
-    instance.exports;
+  const {
+    memory,
+    allocate,
+    deallocate,
+    run,
+    archive,
+    archive_contents,
+    last_error,
+  } = instance.exports;
   for (const [name, value] of Object.entries({
     memory,
     allocate,
@@ -132,7 +141,9 @@ export async function load(source) {
     last_error,
   })) {
     if (value === undefined) {
-      throw new FbcCoreError(`the module exports no ${name}: it is not fbc_core.wasm`);
+      throw new FbcCoreError(
+        `the module exports no ${name}: it is not fbc_core.wasm`,
+      );
     }
   }
 
@@ -179,7 +190,9 @@ export async function load(source) {
       asked = put(encoder.encode(JSON.stringify(request)));
       out = allocate(WORD) >>> 0;
       if (out === 0) {
-        throw new FbcCoreError("the module could not allocate the answer's length");
+        throw new FbcCoreError(
+          "the module could not allocate the answer's length",
+        );
       }
       const pointer = run(model[0], model[1], asked[0], asked[1], out) >>> 0;
       // read the length after the call: the memory may have grown and detached any view of it
@@ -267,7 +280,9 @@ export async function load(source) {
       given = put(input);
       out = allocate(WORD) >>> 0;
       if (out === 0) {
-        throw new FbcCoreError("the module could not allocate the answer's length");
+        throw new FbcCoreError(
+          "the module could not allocate the answer's length",
+        );
       }
       const pointer = entry(given[0], given[1], out) >>> 0;
       const length = new DataView(memory.buffer).getUint32(out, true);
@@ -345,7 +360,12 @@ export async function load(source) {
      */
     async fva(
       modelText,
-      { fractionOfOptimum = 1, reactions = null, objective = null, mode = "float" } = {},
+      {
+        fractionOfOptimum = 1,
+        reactions = null,
+        objective = null,
+        mode = "float",
+      } = {},
     ) {
       return call(modelText, {
         algorithm: "fva",
@@ -385,7 +405,10 @@ export async function load(source) {
      *   arithmetic
      * @returns {Promise<object[]>} one row per gene product
      */
-    async geneDeletion(modelText, { genes = null, objective = null, mode = "float" } = {}) {
+    async geneDeletion(
+      modelText,
+      { genes = null, objective = null, mode = "float" } = {},
+    ) {
       return call(modelText, {
         algorithm: "gene_deletion",
         objective,
