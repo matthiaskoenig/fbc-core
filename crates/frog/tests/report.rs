@@ -6,7 +6,11 @@
 
 use fbc_core_frog::{FrogReport, files};
 
-const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cobrapy");
+// Relative to the crate directory, which is where cargo runs a test from. The wasm32-wasip1
+// runs go through wasmtime, whose sandbox maps `.` and `..` and nothing else: an absolute host
+// path from CARGO_MANIFEST_DIR is unreachable there, and every fixture read would come back
+// empty.
+const DIR: &str = "tests/fixtures/cobrapy";
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!("{DIR}/{name}")).expect("the fixture file")

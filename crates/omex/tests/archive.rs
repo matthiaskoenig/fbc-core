@@ -7,7 +7,10 @@
 
 use fbc_core_omex::{FROG_PREFIX, Model, ReportEntry, formats};
 
-const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+// Relative to the crate directory, as the rest of the workspace's tests do it: wasmtime runs
+// the wasm32-wasip1 tests with only `.` and `..` mapped, so an absolute host path would not be
+// readable there.
+const FIXTURES: &str = "tests/fixtures";
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(format!("{FIXTURES}/{name}")).expect("the fixture archive")
