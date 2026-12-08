@@ -69,7 +69,7 @@ objective obj: optimal, 0.8739215069684303
 95 flux variability rows
 95 reaction deletions
 137 gene deletions
-e_coli_core.omex: fbc-core 0.1.5, feasible 0.4.0
+e_coli_core.omex: fbc-core 0.1.6, feasible 0.4.0
 ```
 
 In your own crate, with the one dependency above, the same file is a `src/main.rs` that builds
