@@ -4,6 +4,55 @@
 use fbc_core_lp::{Lp, Mode, Status, Want};
 use fbc_core_model::FbcModel;
 
+/// How thick the face the objective is held on is, relative to the optimum.
+///
+/// Held one unit in the last place below the optimum, as this was, the face is about `1e-16`
+/// thick: eight orders of magnitude thinner than the tolerance the solver judges feasibility to,
+/// which leaves its dual ratio test nothing stable to pivot on. Over the 2150 flux variability
+/// subproblems of `iJR904`, at [`fbc_core_lp::FEASIBILITY_TOL`]:
+///
+/// | face, relative to the optimum | each solve | subproblems left unsolved |
+/// |---|---|---|
+/// | one unit in the last place, about `1e-16` | 31.6 ms | 25 |
+/// | `1e-12` | 29.0 ms | 17 |
+/// | `1e-11` | 16.5 ms | 0 |
+/// | `1e-10` | 17.0 ms | 0 |
+/// | `1e-9` | 17.2 ms | 0 |
+///
+/// At `feasible`'s own default tolerance that face is worse still: 540.9 ms a solve over the
+/// first forty reactions, 25 of those 80 subproblems unsolved.
+///
+/// Thicker is worse, because the thickness carries into the answer: a thicker face is a weaker
+/// claim about the optimum, and the fluxes it permits spread accordingly. On `e_coli_core` the
+/// flux bound that moves most moves by 806 times the slack, so this value moves it by `8.1e-8`.
+/// Near zero that is the difference between agreeing with HiGHS and not: the maximum of `R_CYTBD`
+/// of `iJR904` is `5.7e-7` to HiGHS, `2.0e-7` here, and `1.8e-6` on a face of `1e-9`, which is
+/// outside the `1e-6` the FROG specification compares reports to. What this leaves is a hundred
+/// times the thinnest face that solves, rather than the ten times `1e-11` would leave.
+pub const HELD_SLACK: f64 = 1e-10;
+
+/// The bounds the held row takes to pin the objective at `target`.
+///
+/// The bound is rounded TOWARDS feasibility, by [`HELD_SLACK`] of the optimum. A constraint bound
+/// is an f64, but the true optimum of a rational program generally is not one: `target` is the
+/// nearest f64 to it and can therefore lie just above it. Asking for `objective >= target` would
+/// then demand more than the program can attain, which an exact solve reports - correctly - as
+/// infeasible and a float solve fails on.
+///
+/// The slack does not depend on the mode, because the face is part of the question the table
+/// answers and not of the arithmetic that answers it: both modes report the fluxes the objective
+/// permits on the same face, one to the tolerance of a float solve and one exactly. The slack is
+/// relative to the optimum but never below [`HELD_SLACK`] itself, so an objective at or near zero
+/// gets a face rather than the bound it was given.
+pub fn held_bounds(target: f64, maximize: bool) -> (f64, f64) {
+    let slack = HELD_SLACK * target.abs().max(1.0);
+    if maximize {
+        (target - slack, f64::INFINITY)
+    } else {
+        (f64::NEG_INFINITY, target + slack)
+    }
+}
+
 /// One reaction's row of the analysis.
 #[derive(Debug, Clone)]
 pub struct FvaRow {
@@ -94,21 +143,8 @@ pub fn fva_with(
 
     // hold the objective at a fraction of its optimum: from below when it is maximised, from
     // above when it is minimised, since a fraction of a minimum is a weaker upper bound.
-    //
-    // The bound is rounded one step TOWARDS feasibility. A constraint bound is an f64, but the
-    // true optimum of a rational program generally is not one: `z` is the nearest f64 to it and
-    // can therefore lie just above it. Asking for `objective >= z` would then demand more than
-    // the program can attain, which an exact solve reports - correctly - as infeasible, and
-    // which a float solve only survives on its feasibility tolerance. One step down for a
-    // maximised objective, and up for a minimised one, cannot exclude the true optimum and
-    // widens the face by at most one unit in the last place.
     let target = fraction_of_optimum * z;
-    let bounds = if o.maximize {
-        (target.next_down(), f64::INFINITY)
-    } else {
-        (f64::NEG_INFINITY, target.next_up())
-    };
-    lp.hold_objective(&o.terms, bounds);
+    lp.hold_objective(&o.terms, held_bounds(target, o.maximize));
 
     // One reaction's row. Nothing here reads or writes anything outside the program it is
     // given, which is what lets the rows be computed in any order, or at once.

@@ -1,6 +1,6 @@
 //! Flux variability analysis.
 
-use fbc_core_algorithms::{Status, fba, fva, row_status};
+use fbc_core_algorithms::{HELD_SLACK, Status, fba, fva, held_bounds, row_status};
 use fbc_core_model::FbcModel;
 
 const MODEL: &str = "../model/tests/data/e_coli_core.xml";
@@ -192,4 +192,70 @@ fn a_negative_optimum_is_tightened_by_a_fraction_below_one() {
     let loosened = fva(&m, 0, 0.9, &[i]);
     assert_eq!(loosened[0].status, Status::Infeasible);
     assert!(loosened[0].minimum.is_none() && loosened[0].maximum.is_none());
+}
+
+#[test]
+fn the_held_face_is_thick_enough_for_the_float_solver_to_stand_on() {
+    // one unit in the last place is nine orders of magnitude thinner than the tolerance the
+    // float solver judges feasibility to, which leaves its dual ratio test nothing to pivot on
+    let z = 0.8739215069684305;
+    let (lower, upper) = held_bounds(z, true);
+    assert_eq!(upper, f64::INFINITY);
+    assert!(
+        lower <= z - HELD_SLACK,
+        "the face is thinner than the slack it is given: {lower}"
+    );
+    assert!(
+        lower >= z - HELD_SLACK * (1.0 + z.abs()),
+        "the face is thicker than the slack it is given: {lower}"
+    );
+    assert!(
+        z - lower > 1e5 * (z - z.next_down()),
+        "the face is of the order of the last place, which is what it cannot be: {lower}"
+    );
+}
+
+#[test]
+fn a_minimised_objective_is_held_from_above_by_the_same_slack() {
+    let z = -12.5;
+    let (lower, upper) = held_bounds(z, false);
+    assert_eq!(lower, f64::NEG_INFINITY);
+    assert_eq!(upper, z + z.abs() * HELD_SLACK);
+}
+
+#[test]
+fn the_face_is_thicker_than_the_bound_it_was_given() {
+    // the face is part of the question the table answers, so it has to be a face in both
+    // directions and for any optimum, never the bound itself
+    for z in [0.8739215069684305, -12.5, 0.0, 1e-12, 1e30, -1e30] {
+        let (lower, upper) = held_bounds(z, true);
+        assert!(lower < z, "maximised {z} kept its own bound {lower}");
+        assert_eq!(upper, f64::INFINITY);
+        let (lower, upper) = held_bounds(z, false);
+        assert!(upper > z, "minimised {z} kept its own bound {upper}");
+        assert_eq!(lower, f64::NEG_INFINITY);
+    }
+}
+
+#[test]
+fn an_objective_of_zero_still_gets_a_face_to_stand_on() {
+    // the slack is relative, and relative to zero is zero, so it carries an absolute floor
+    let (lower, _) = held_bounds(0.0, true);
+    assert_eq!(lower, -HELD_SLACK);
+    let (_, upper) = held_bounds(0.0, false);
+    assert_eq!(upper, HELD_SLACK);
+}
+
+#[test]
+fn every_row_of_a_feasible_model_solves_in_both_directions() {
+    // a subproblem on the held face cannot be infeasible, because the optimum itself lies on
+    // that face; one that says otherwise is a solver that could not stand on the face
+    let m = ecoli();
+    let all: Vec<usize> = (0..m.reactions.len()).collect();
+    let rows = fva(&m, m.active_objective, 1.0, &all);
+    for row in &rows {
+        assert_eq!(row.status, Status::Optimal, "{}", row.reaction);
+        let (min, max) = (row.minimum.unwrap(), row.maximum.unwrap());
+        assert!(min <= max + 1e-9, "{} has {min} above {max}", row.reaction);
+    }
 }

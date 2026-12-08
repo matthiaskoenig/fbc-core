@@ -14,4 +14,4 @@ pub use deletion::{
 };
 pub use fba::{FbaResult, fba, fba_all, fba_all_with, fba_with};
 pub use fbc_core_lp::{Basis, Mode, Status};
-pub use fva::{FvaRow, fva, fva_with, row_status};
+pub use fva::{FvaRow, HELD_SLACK, fva, fva_with, held_bounds, row_status};
