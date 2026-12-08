@@ -92,20 +92,48 @@ deletion of those same ten, and deletion of the first eight gene products plus `
 
 | | fbc-core | cobrapy with GLPK, warm | cobrapy with GLPK, cold |
 |---|---|---|---|
-| flux balance analysis | 0.75 ms | 0.45 ms | 1.0 ms |
-| flux variability, 10 reactions | 4.43 ms | 2.84 ms | 51.8 ms |
-| reaction deletion, 10 | 1.83 ms | 1.61 ms | 1.8 ms |
-| gene deletion, 9 | 1.80 ms | 1.52 ms | 1.6 ms |
-| **the whole subset** | **8.97 ms** | **6.51 ms** | **56.1 ms** |
+| flux balance analysis | 0.64 ms | 0.45 ms | 1.0 ms |
+| flux variability, 10 reactions | 3.77 ms | 2.84 ms | 51.8 ms |
+| reaction deletion, 10 | 2.44 ms | 1.61 ms | 1.8 ms |
+| gene deletion, 9 | 1.49 ms | 1.52 ms | 1.6 ms |
+| **the whole subset** | **9.21 ms** | **6.51 ms** | **56.1 ms** |
 
-cobrapy 0.29.1 with GLPK, `processes=1`, on the same machine on 2026-12-07; warm is the best of
-five calls and cold is the first, the difference being state cobrapy builds and then keeps.
+fbc-core on 2026-12-08; cobrapy 0.29.1 with GLPK, `processes=1`, on the same machine on
+2026-12-07, where warm is the best of five calls and cold is the first, the difference being
+state cobrapy builds and then keeps.
 
-**The subset is 1.38x cobrapy warm, and the reason is known.** Each algorithm is a standalone
-call that establishes its own starting basis, so the wild-type solve is paid four times over the
-subset rather than once; at 0.75 ms each that is about 2.25 ms of the 8.97. Building the linear
-program is not the cost - that is 14 µs. Sharing one warm program across a run needs an
-interface the callers of it will define, so it waits for them.
+**The subset is 1.42x cobrapy warm, and both reasons are known.** The larger one is the
+tolerance every solve works to: moving `FEASIBILITY_TOL` back to `feasible`'s own default and
+changing nothing else takes the subset to 7.16 ms, so an order of magnitude of feasibility costs
+2.05 ms of the 9.21. What it buys is a genome scale report that is correct and twenty-eight times
+faster, which is the trade this project exists to make; `e_coli_core` pays for it without needing
+it. The other reason is that each algorithm is a standalone call that establishes its own
+starting basis, so the wild-type solve is paid four times over the subset rather than once; at
+0.64 ms each that is about 2.5 ms. Building the linear program is not the cost - that is 11 µs.
+Sharing one warm program across a run needs an interface the callers of it will define, so it
+waits for them.
+
+### A genome scale report
+
+`iJR904`, which `crates/model/tests/data` holds: 761 species, 1075 reactions and 904 gene
+products, so its four tables are 1075 flux variability rows over 2150 solves, 1075 reaction
+deletions and 904 gene deletions. The whole report takes **4.6 seconds** on the twenty cores of
+the machine above:
+
+```
+fbc-core frog crates/model/tests/data/iJR904.xml > iJR904.json
+```
+
+Every row is optimal with both bounds except one reaction deletion, `R_EX_glc__D_e`, which
+removes the only carbon source and is infeasible. Compared table by table against a report of the
+same model made by cobrapy 0.29.1 over HiGHS 1.16.1 - a different implementation of the simplex
+method, reached through optlang's `hybrid` interface - using the comparison of `fbc_curation`,
+nothing in the four tables differs by enough for the tolerances of the FROG specification to see.
+
+Three of those 1075 flux variability rows report a maximum below their minimum, by 1.5e-9 at
+worst. The two bounds are separate solves, each true to within the tolerance of the solver, so
+near zero they can cross: HiGHS has the same fuzz on the same three rows, 7.2e-9 of it, and only
+happens not to cross. The numbers are reported as the solver gives them rather than tidied.
 
 ### In the browser
 
@@ -189,10 +217,11 @@ numbers of the four tables, in both modes.
   comparison of two FROG reports starts from, and the test allows it no difference at all.
 - **The native build and `wasm32-wasip1` under wasmtime are bit for bit identical** across the
   whole report. This is what CI has always checked.
-- **The native build and `wasm32-unknown-unknown` are not.** 12 of the 609 numbers differ in
-  the float mode and 25 in the exact mode, every one of them a flux variability bound or flux,
-  each by one or two units in the last place: about 2e-16 relative, a hundred million times
-  inside the 1e-6 a FROG report is compared at. No curation verdict can turn on it.
+- **The native build and `wasm32-unknown-unknown` are not.** 89 of the 609 numbers differ in
+  the float mode and 21 in the exact mode, each by one or two units in the last place: 2.2e-16
+  relative at worst, a hundred million times inside the 1e-6 a FROG report is compared at. The
+  exact mode's are all flux variability bounds; of the float mode's, 66 are deletion values. No
+  curation verdict can turn on it.
 
 **Why the two wasm builds differ is not yet known**, and that is an open question rather than a
 settled one. The same `wasm32-wasip1` module gives identical output under wasmtime and under V8,
