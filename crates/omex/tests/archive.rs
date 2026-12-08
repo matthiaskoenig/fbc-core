@@ -302,3 +302,33 @@ fn an_archive_names_the_model_the_same_way_in_the_tables_and_in_the_metadata() {
         assert_eq!(row.model, "e_coli_core.xml");
     }
 }
+
+#[test]
+fn an_archive_digests_the_document_it_is_actually_carrying() {
+    // A caller that hashed a different file, or did not hash at all, would otherwise produce a
+    // report whose digest names another document. The archive has the bytes; it takes them.
+    let bytes = fixture(EXAMPLES[0]);
+    let model = fbc_core_omex::model_in(&bytes).expect("the model");
+    let found = fbc_core_omex::read(&bytes).expect("the reports");
+    let mut report = found[0].report.clone();
+    report.metadata.model_md5 = "not a digest".to_string();
+    report.metadata.model_sha256 = None;
+
+    let written = fbc_core_omex::write(
+        &model,
+        &[ReportEntry {
+            key: "fbc-core".to_string(),
+            report,
+        }],
+    )
+    .expect("written");
+
+    let back = &fbc_core_omex::read(&written).expect("read back")[0]
+        .report
+        .metadata;
+    assert_eq!(back.model_md5, fbc_core_omex::md5_of(model.text.as_bytes()));
+    assert_eq!(
+        back.model_sha256.as_deref(),
+        Some(fbc_core_omex::sha256_of(model.text.as_bytes()).as_str())
+    );
+}

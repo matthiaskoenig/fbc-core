@@ -137,7 +137,7 @@ pub fn write(model: &Model, reports: &[ReportEntry]) -> Result<Vec<u8>, ArchiveE
     let mut archive = Archive::new();
     add_model(&mut archive, model)?;
     for entry in reports {
-        add_report(&mut archive, entry, &model.filename)?;
+        add_report(&mut archive, entry, model)?;
     }
     Ok(archive.to_bytes()?)
 }
@@ -149,12 +149,11 @@ pub fn write(model: &Model, reports: &[ReportEntry]) -> Result<Vec<u8>, ArchiveE
 /// it rather than leaving two reports a reader cannot tell apart. A model already declared is
 /// left as it is.
 pub fn add_to(bytes: &[u8], reports: &[ReportEntry]) -> Result<Vec<u8>, ArchiveError> {
-    // The name the archive already gives its model, which is what the added reports have to
-    // name too.
-    let filename = model_in(bytes)?.filename;
+    // The model the archive already carries, which is what the added reports are about.
+    let model = model_in(bytes)?;
     let mut archive = Archive::from_bytes(bytes)?;
     for entry in reports {
-        add_report(&mut archive, entry, &filename)?;
+        add_report(&mut archive, entry, &model)?;
     }
     Ok(archive.to_bytes()?)
 }
@@ -173,11 +172,17 @@ fn add_model(archive: &mut Archive, model: &Model) -> Result<(), ArchiveError> {
 fn add_report(
     archive: &mut Archive,
     entry: &ReportEntry,
-    filename: &str,
+    model: &Model,
 ) -> Result<(), ArchiveError> {
     // The model column and the metadata's model_filename have to agree with the name the
     // archive actually gives the document, or a comparison refuses the report.
-    let report = entry.report.named(filename);
+    let mut report = entry.report.named(&model.filename);
+    // And the digests have to be of the document the archive is carrying. The archive holds
+    // those bytes, so it takes them rather than trusting a caller to have hashed the same
+    // file: a report whose digest names another document is a report about another document.
+    let bytes = model.text.as_bytes();
+    report.metadata.model_md5 = md5_of(bytes);
+    report.metadata.model_sha256 = Some(sha256_of(bytes));
     for (file, text) in report.files() {
         let location = format!("{FROG_PREFIX}/{}/{file}", entry.key);
         let declared = Entry::new(&location, format_of(file), false)?;
