@@ -6,6 +6,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 description = "The flux balance constraints model of fbc-core: stoichiometry, bounds and gene associations"
+# the genome scale model is 5.5 MB of test data, and a crate a dependent builds needs none of it
+exclude = ["tests/data/iJR904.xml"]
 
 [dependencies]
 sbmlsim-sbml.workspace = true
