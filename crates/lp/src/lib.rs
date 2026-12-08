@@ -151,8 +151,10 @@ pub struct Lp {
 /// | `1e-9` | 23.9 ms | 253 | 1 |
 ///
 /// So tighter is not better, and the row below this one is why: at `1e-9` that face leaves a
-/// subproblem unsolved again and the `R_PNTK` deletion fails from every start basis. This is not
-/// a limit to be approached but a value at which this solver works on these programs.
+/// subproblem unsolved again and the `R_PNTK` deletion fails from every start basis. On that
+/// deletion the outcome alternates with the tolerance - `1e-6` solves, `1e-7` fails, `1e-8`
+/// solves, `1e-9` fails, `1e-10` solves - which is cgaray/feasible#79. So this is a value at
+/// which this solver works on these programs, not a limit to be approached.
 pub const FEASIBILITY_TOL: f64 = 1e-8;
 
 /// The settings every solve uses. See the module documentation for why they are these.
