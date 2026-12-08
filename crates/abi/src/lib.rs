@@ -79,6 +79,13 @@ pub enum Request {
         #[serde(default)]
         mode: Mode,
     },
+    /// What the model holds, without solving anything.
+    ///
+    /// A caller that means to split a table across workers has to know which rows the engine
+    /// will report, and asking it is the only way to be sure: a caller reading the document
+    /// itself could miss a row, and a FROG report missing a row is not a report. This costs
+    /// one read of the document and no linear programme.
+    Describe {},
     /// All four FROG tables, over the whole model.
     Frog {
         #[serde(default = "one")]
@@ -176,6 +183,7 @@ pub fn run_json(model_text: &str, request_json: &str) -> String {
 /// Resolves the names a request carries and runs the algorithm.
 fn dispatch(model: &FbcModel, model_id: &str, request: &Request) -> Result<Value, String> {
     match request {
+        Request::Describe {} => Ok(describe_json(model, model_id)),
         Request::Fba { objective, mode } => {
             let rows = match objective {
                 None => fba_all_with(model, *mode),
@@ -314,6 +322,26 @@ fn status(s: &Status) -> Value {
         Status::Infeasible => "infeasible".to_string(),
         Status::Unbounded => "unbounded".to_string(),
         Status::Other(m) => m.clone(),
+    })
+}
+
+/// What the model holds: the names of every row each table will have.
+///
+/// The lists are in document order, which is the order the tables come back in, so a caller
+/// can split them into contiguous pieces and put the answers back together by position.
+///
+/// `reactions` is the row list of the variability and reaction deletion tables; `genes` of the
+/// gene deletion table; `objectives` of the objective table. Counting them is what tells a
+/// caller how much work a run is before any of it has been done.
+fn describe_json(model: &FbcModel, model_id: &str) -> Value {
+    serde_json::json!({
+        "model": model_id,
+        "reactions": model.reactions,
+        "genes": model.gene_products.iter().map(|g| &g.id).collect::<Vec<_>>(),
+        "objectives": model.objectives.iter().map(|o| &o.id).collect::<Vec<_>>(),
+        "active_objective": model.objectives[model.active_objective].id,
+        // The problem's own size, which is what makes one row of one model cost what it does.
+        "species": model.species.len(),
     })
 }
 

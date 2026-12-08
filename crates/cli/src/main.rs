@@ -49,6 +49,11 @@ enum Command {
         #[arg(long, default_value = "fbc-core")]
         key: String,
     },
+    /// What the model holds: the rows each table will have, without solving anything.
+    Describe {
+        /// The SBML document to read.
+        model: PathBuf,
+    },
     /// All four FROG tables of the model.
     Frog {
         /// The SBML document to analyse.
@@ -133,6 +138,7 @@ impl Command {
             Command::Archive { .. } => {
                 unreachable!("the archive command is handled before the request is built")
             }
+            Command::Describe { model } => Ok((model, json!({ "algorithm": "describe" }))),
             Command::Frog {
                 model,
                 fraction,

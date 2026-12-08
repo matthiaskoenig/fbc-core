@@ -338,6 +338,23 @@ export async function load(source) {
     },
 
     /**
+     * What the model holds, without solving anything.
+     *
+     * The lists are in document order, which is the order the tables come back in, so a
+     * caller can split them into contiguous pieces and put the answers back together by
+     * position. This is what makes a progress bar and a time estimate possible: how much
+     * work a run is, before any of it has been done.
+     *
+     * @param {string} modelText the SBML document
+     * @returns {Promise<{model: string, reactions: string[], genes: string[],
+     *   objectives: string[], active_objective: string, species: number}>} the row names of
+     *   the variability and deletion tables, the objectives, and the problem's size
+     */
+    async describe(modelText) {
+      return call(modelText, { algorithm: "describe" });
+    },
+
+    /**
      * Flux balance analysis.
      *
      * @param {string} modelText the SBML document
