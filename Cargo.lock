@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-abi"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fbc-core-algorithms",
  "fbc-core-frog",
@@ -495,7 +495,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-algorithms"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fbc-core-lp",
  "fbc-core-model",
@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-bench"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "criterion",
  "fbc-core-algorithms",
@@ -516,7 +516,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-cli"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "clap",
  "fbc-core-abi",
@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-frog"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fbc-core-algorithms",
  "fbc-core-model",
@@ -536,7 +536,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-lp"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fbc-core-model",
  "feasible",
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-model"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "sbmlsim-sbml",
  "thiserror 2.0.21",
@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-python"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fbc-core-abi",
  "pyo3",
@@ -563,7 +563,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-wasm"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fbc-core-abi",
  "serde_json",
