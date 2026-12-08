@@ -35,7 +35,10 @@ const GROWTH = 0.8739215069684303;
 test("the growth rate matches cobrapy", async () => {
   const core = await load(wasmBytes());
   const objective = await core.fba(modelText());
-  assert.ok(Math.abs(objective[0].value - GROWTH) < 1e-9, `${objective[0].value}`);
+  assert.ok(
+    Math.abs(objective[0].value - GROWTH) < 1e-9,
+    `${objective[0].value}`,
+  );
   assert.equal(objective[0].status, "optimal");
   // the rows are the engine's own JSON, so their keys are the contract's
   assert.equal(objective[0].exact_value, null);
@@ -94,7 +97,17 @@ test("the module calls nothing of the outside", async () => {
   const exports = WebAssembly.Module.exports(module)
     .map((e) => e.name)
     .sort();
-  assert.deepEqual(exports, ["allocate", "deallocate", "memory", "run"]);
+  // The surface is pinned, so adding to it is a deliberate act: every name here is a promise
+  // to the page, the Python binding and the command line at once.
+  assert.deepEqual(exports, [
+    "allocate",
+    "archive",
+    "archive_contents",
+    "deallocate",
+    "last_error",
+    "memory",
+    "run",
+  ]);
 });
 
 test("the module loads from a file URL, which is the URL Node has", async () => {
@@ -132,12 +145,131 @@ test("every method takes the exact mode, and the tables keep their shape", async
   const fva = await core.fva(text, { mode: "exact", reactions: ["R_PGI"] });
   assert.equal(fva.length, 1);
   assert.equal(fva[0].reaction, "R_PGI");
-  const rd = await core.reactionDeletion(text, { mode: "exact", reactions: ["R_PGI"] });
+  const rd = await core.reactionDeletion(text, {
+    mode: "exact",
+    reactions: ["R_PGI"],
+  });
   assert.equal(rd.length, 1);
-  const gd = await core.geneDeletion(text, { mode: "exact", genes: ["G_b2276"] });
+  const gd = await core.geneDeletion(text, {
+    mode: "exact",
+    genes: ["G_b2276"],
+  });
   assert.equal(gd.length, 1);
   const tables = await core.frog(text, { mode: "exact" });
   assert.equal(tables.fva.length, 95);
   assert.equal(tables.gene_deletion.length, 137);
   assert.equal(typeof tables.objective[0].value, "number");
+});
+
+// The archive calls. Unlike every other call of the module these answer in bytes, because a
+// COMBINE archive is a zip, so the failure path is its own thing and is tested as such.
+
+/** The metadata a report needs, with the digests left to the engine. */
+function metadata() {
+  return {
+    frog_version: "0.0.2",
+    model_filename: "e_coli_core.xml",
+    model_md5: "",
+    frog_id: "fbc-core",
+    frog_date: "2026-12-08",
+    software: {
+      frog: {
+        name: "fbc-core",
+        version: "0.1.3",
+        url: "https://github.com/matthiaskoenig/fbc-core",
+      },
+      solver: { name: "feasible", version: "0.4.0" },
+    },
+    environment: "node",
+  };
+}
+
+test("a report written to an archive reads back as the same numbers", async () => {
+  const core = await load(wasmBytes());
+  const model = modelText();
+  const tables = await core.frog(model);
+
+  const bytes = await core.writeArchive({
+    filename: "e_coli_core.xml",
+    model,
+    reports: [{ key: "fbc-core", metadata: metadata(), ...tables }],
+  });
+  assert.ok(bytes.length > 0);
+
+  const held = await core.readArchive(bytes);
+  assert.equal(held.filename, "e_coli_core.xml");
+  assert.deepEqual(
+    held.reports.map((r) => r.key),
+    ["fbc-core"],
+  );
+  const report = held.reports[0].report;
+  assert.equal(report.fva.length, tables.fva.length);
+  assert.equal(report.gene_deletion.length, tables.gene_deletion.length);
+  // Every value survives; the model column is the one field the archive sets, to the name it
+  // gives the document, which the next test is about.
+  assert.deepEqual(
+    report.objective,
+    tables.objective.map((row) => ({ ...row, model: "e_coli_core.xml" })),
+  );
+});
+
+test("the archive names the model and digests it, rather than trusting the caller", async () => {
+  const core = await load(wasmBytes());
+  const model = modelText();
+  const tables = await core.frog(model);
+
+  // A caller that got the name and the digest wrong: the model column of the engine's tables
+  // carries the document's own id, which is not the archive's name for the file, and a report
+  // whose two disagree is refused by a FROG comparison.
+  const wrong = {
+    ...metadata(),
+    model_filename: "wrong.xml",
+    model_md5: "not a digest",
+  };
+  const bytes = await core.writeArchive({
+    filename: "e_coli_core.xml",
+    model,
+    reports: [{ key: "fbc-core", metadata: wrong, ...tables }],
+  });
+
+  const report = (await core.readArchive(bytes)).reports[0].report;
+  assert.equal(report.metadata.model_filename, "e_coli_core.xml");
+  assert.match(report.metadata.model_md5, /^[0-9a-f]{32}$/u);
+  assert.match(report.metadata.model_sha256, /^[0-9a-f]{64}$/u);
+  for (const row of report.objective) {
+    assert.equal(row.model, "e_coli_core.xml");
+  }
+});
+
+test("a second report joins the first rather than replacing the archive", async () => {
+  const core = await load(wasmBytes());
+  const model = modelText();
+  const tables = await core.frog(model);
+  const first = await core.writeArchive({
+    filename: "e_coli_core.xml",
+    model,
+    reports: [{ key: "fbc-core", metadata: metadata(), ...tables }],
+  });
+
+  const both = await core.writeArchive({
+    filename: "e_coli_core.xml",
+    model,
+    reports: [{ key: "fbc-core-exact", metadata: metadata(), ...tables }],
+    into: first,
+  });
+
+  const keys = (await core.readArchive(both)).reports.map((r) => r.key).sort();
+  assert.deepEqual(keys, ["fbc-core", "fbc-core-exact"]);
+});
+
+test("what is not an archive is refused in words, not as empty bytes", async () => {
+  const core = await load(wasmBytes());
+  await assert.rejects(
+    () => core.readArchive(new Uint8Array([1, 2, 3, 4])),
+    (e) => {
+      assert.ok(e instanceof FbcCoreError);
+      assert.ok(e.message.length > 0, "the refusal says something");
+      return true;
+    },
+  );
 });

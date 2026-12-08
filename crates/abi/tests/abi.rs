@@ -235,3 +235,87 @@ fn a_fraction_of_the_optimum_inside_zero_to_one_is_accepted() {
         assert!(!answer.contains("error"), "{good} was refused: {answer}");
     }
 }
+
+/// The names in one column of a table's rows, in the order the table gives them.
+fn column(model_text: &str, request: &str, field: &str) -> Vec<String> {
+    json(model_text, request)["result"]["ok"]
+        .as_array()
+        .unwrap_or_else(|| panic!("expected rows for {request}"))
+        .iter()
+        .map(|row| row[field].as_str().expect("a name").to_string())
+        .collect()
+}
+
+#[test]
+fn a_description_lists_every_row_each_table_will_have() {
+    // The point of the call: a caller splitting a table across workers has to know which rows
+    // the engine will report. These lists are checked against what the algorithms answer,
+    // because a description that disagreed with them would build a report with a row missing,
+    // and a FROG report missing a row is not a report.
+    let text = ecoli_text();
+    let described = json(&text, r#"{"algorithm":"describe"}"#)["result"]["ok"].clone();
+
+    let listed = |key: &str| -> Vec<String> {
+        described[key]
+            .as_array()
+            .unwrap_or_else(|| panic!("{key} is a list"))
+            .iter()
+            .map(|v| v.as_str().expect("a name").to_string())
+            .collect()
+    };
+
+    assert_eq!(
+        listed("reactions"),
+        column(&text, r#"{"algorithm":"fva"}"#, "reaction"),
+        "the variability rows"
+    );
+    assert_eq!(
+        listed("reactions"),
+        column(&text, r#"{"algorithm":"reaction_deletion"}"#, "id"),
+        "the reaction deletion rows"
+    );
+    assert_eq!(
+        listed("genes"),
+        column(&text, r#"{"algorithm":"gene_deletion"}"#, "id"),
+        "the gene deletion rows"
+    );
+    assert_eq!(
+        listed("objectives"),
+        column(&text, r#"{"algorithm":"fba"}"#, "objective_id"),
+        "the objective rows"
+    );
+
+    assert_eq!(described["active_objective"], "obj");
+    // The problem's own size, which is what makes one row of one model cost what it does.
+    assert_eq!(described["species"], 72);
+}
+
+#[test]
+fn a_description_solves_nothing() {
+    // A caller asks what a run will cost before paying for any of it, so the answer carries no
+    // solver outcome at all.
+    let described = json(&ecoli_text(), r#"{"algorithm":"describe"}"#)["result"]["ok"].clone();
+    assert!(
+        described.get("status").is_none(),
+        "no solver outcome: {described}"
+    );
+    assert!(
+        described.get("value").is_none(),
+        "no objective value: {described}"
+    );
+}
+
+#[test]
+fn a_description_of_a_model_with_no_genes_lists_none() {
+    // The gene deletion table is empty for such a model, so the description has to say so
+    // rather than leave a caller to find out by running it.
+    let text = std::fs::read_to_string("../model/tests/data/e_coli_core_no_genes.xml").unwrap();
+    let described = json(&text, r#"{"algorithm":"describe"}"#)["result"]["ok"].clone();
+    assert_eq!(described["genes"].as_array().expect("a list").len(), 0);
+    assert!(
+        !described["reactions"]
+            .as_array()
+            .expect("a list")
+            .is_empty()
+    );
+}

@@ -141,6 +141,146 @@ unsafe fn answer(
     }
 }
 
+/// Builds a COMBINE archive and gives back its bytes.
+///
+/// The description crosses as the UTF-8 of the JSON of `fbc_core_abi::archive::ArchiveSpec`:
+/// the model, what to call it, and the reports to put beside it. What comes back is a zip, so
+/// unlike [`run`] the answer is not text and carries no success flag of its own.
+///
+/// A failure gives the null pointer and writes zero through `out_len`; the reason is then
+/// fetched with [`last_error`]. An archive is either bytes or it is not, and there is no
+/// shape a zip could carry a message in.
+///
+/// # Safety
+///
+/// As [`run`]: `spec` is `spec_len` readable bytes and `out_len` is one writable word. The
+/// caller frees the result with [`deallocate`] and the length written through `out_len`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn archive(spec: *const u8, spec_len: usize, out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    if spec_len > MAX_INPUT {
+        remember(format!(
+            "a description of more than {MAX_INPUT} bytes is refused unread: a length this \
+             big is a mistake in the caller"
+        ));
+        // SAFETY: `out_len` is one writable word, checked above
+        unsafe { out_len.write_unaligned(0) };
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller owns `spec_len` bytes at `spec`, and the length is within the cap
+    let spec = unsafe { bytes(spec, spec_len) };
+    let Ok(spec) = str::from_utf8(spec) else {
+        remember(
+            "the description crosses this boundary as UTF-8 text, and these bytes are \
+                  not UTF-8"
+                .to_owned(),
+        );
+        // SAFETY: as above
+        unsafe { out_len.write_unaligned(0) };
+        return std::ptr::null_mut();
+    };
+    match fbc_core_abi::archive::write(spec) {
+        Ok(archive) => {
+            clear_error();
+            // SAFETY: as above
+            unsafe { give(archive, out_len) }
+        }
+        Err(message) => {
+            remember(message);
+            // SAFETY: as above
+            unsafe { out_len.write_unaligned(0) };
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Reads a COMBINE archive and gives back what it holds, as JSON.
+///
+/// The archive crosses as its own bytes. What comes back is the UTF-8 of the JSON of
+/// `fbc_core_abi::archive::ArchiveContents`: the model and every FROG report in the archive,
+/// each with the key its directory gave it. A caller never reads a manifest or matches a
+/// filename; what counts as a report is this engine's decision.
+///
+/// A failure gives the null pointer, as [`archive`] does, with the reason in [`last_error`].
+///
+/// # Safety
+///
+/// As [`archive`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn archive_contents(
+    archive: *const u8,
+    archive_len: usize,
+    out_len: *mut usize,
+) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    if archive_len > MAX_INPUT {
+        remember(format!(
+            "an archive of more than {MAX_INPUT} bytes is refused unread"
+        ));
+        // SAFETY: `out_len` is one writable word, checked above
+        unsafe { out_len.write_unaligned(0) };
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller owns `archive_len` bytes, and the length is within the cap
+    let archive = unsafe { bytes(archive, archive_len) };
+    match fbc_core_abi::archive::read(archive) {
+        Ok(contents) => {
+            clear_error();
+            // SAFETY: as above
+            unsafe { give(contents.into_bytes(), out_len) }
+        }
+        Err(message) => {
+            remember(message);
+            // SAFETY: as above
+            unsafe { out_len.write_unaligned(0) };
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Why the last archive call gave nothing, as UTF-8 text.
+///
+/// The length is written through `out_len`, and the buffer is freed with [`deallocate`] like
+/// every other. Empty when the last call succeeded.
+///
+/// This exists because an archive call answers in bytes that are a zip, which has no room for
+/// a message. Every other call of this module carries its own failure, and none of them
+/// touches this.
+///
+/// # Safety
+///
+/// `out_len` is one writable word, and the caller frees the result with [`deallocate`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn last_error(out_len: *mut usize) -> *mut u8 {
+    if out_len.is_null() {
+        return std::ptr::null_mut();
+    }
+    let message = LAST_ERROR.with_borrow(|e| e.clone());
+    // SAFETY: `out_len` is one writable word, checked above
+    unsafe { give(message.into_bytes(), out_len) }
+}
+
+thread_local! {
+    /// Why the last archive call gave nothing.
+    ///
+    /// A thread local rather than a static: the module is single threaded on the wasm target,
+    /// and this keeps the same code compiling and testing natively, where the test harness is
+    /// not.
+    static LAST_ERROR: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+fn remember(message: String) {
+    LAST_ERROR.with_borrow_mut(|e| *e = message);
+}
+
+fn clear_error() {
+    LAST_ERROR.with_borrow_mut(|e| e.clear());
+}
+
 /// A refusal by this module, in the shape the contract gives every other failure.
 fn refusal(message: String) -> String {
     let response = fbc_core_abi::Response {

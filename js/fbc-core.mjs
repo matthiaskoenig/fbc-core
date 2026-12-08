@@ -36,6 +36,86 @@ const decoder = new TextDecoder();
  * nothing - a panic in wasm is a trap, and a trapped module is dead - so it reports the reason
  * and this is where that reason becomes an exception.
  */
+/**
+ * One FROG report to put in an archive: the directory it goes in, what produced it, and the
+ * four tables.
+ *
+ * @typedef {{key: string, metadata: object, objective: object[], fva: object[], reaction_deletion: object[], gene_deletion: object[]}} ReportSpec
+ */
+
+/**
+ * What to build an archive from. `into` adds the reports to an archive that exists instead
+ * of starting a new one.
+ *
+ * @typedef {{filename: string, model: string, reports: ReportSpec[], into?: Uint8Array|null}} ArchiveSpec
+ */
+
+/**
+ * A FROG report an archive held, with the key its directory gave it.
+ *
+ * @typedef {{key: string, location: string, report: object}} FoundReport
+ */
+
+/**
+ * What an archive holds: the model it is about, and every FROG report in it.
+ *
+ * @typedef {{filename: string, model: string, reports: FoundReport[]}} ArchiveContents
+ */
+
+/**
+ * What a model holds, in document order, which is the order the tables come back in.
+ *
+ * @typedef {{model: string, reactions: string[], genes: string[], objectives: string[], active_objective: string, species: number}} ModelShape
+ */
+
+/**
+ * How a call does its arithmetic, and which objective and subset it covers.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact"}} Options
+ */
+
+/**
+ * As [[Options]], and the reactions to cover; absent or null means every reaction.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact", reactions?: string[]|null}} ReactionOptions
+ */
+
+/**
+ * As [[Options]], and the genes to cover; absent or null means every gene product.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact", genes?: string[]|null}} GeneOptions
+ */
+
+/**
+ * As [[ReactionOptions]], and the fraction of the optimum the objective is held at.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact", reactions?: string[]|null, fractionOfOptimum?: number}} FvaOptions
+ */
+
+/**
+ * The four FROG tables.
+ *
+ * @typedef {{objective: object[], fva: object[], reaction_deletion: object[], gene_deletion: object[]}} FrogTables
+ */
+
+/**
+ * The engine, instantiated: every call this wrapper offers over one module.
+ *
+ * Written out rather than left to inference, because the type a caller sees is this
+ * annotation: a method missing here is a method a TypeScript caller cannot reach, however
+ * well it works at run time.
+ *
+ * @typedef {object} FbcCore
+ * @property {(modelText: string) => Promise<ModelShape>} describe what the model holds, without solving
+ * @property {(spec: ArchiveSpec) => Promise<Uint8Array>} writeArchive a FROG report into a COMBINE archive
+ * @property {(bytes: Uint8Array) => Promise<ArchiveContents>} readArchive the model and reports an archive holds
+ * @property {(modelText: string, options?: Options) => Promise<object[]>} fba flux balance analysis
+ * @property {(modelText: string, options?: FvaOptions) => Promise<object[]>} fva flux variability analysis
+ * @property {(modelText: string, options?: ReactionOptions) => Promise<object[]>} reactionDeletion single reaction deletion
+ * @property {(modelText: string, options?: GeneOptions) => Promise<object[]>} geneDeletion single gene deletion
+ * @property {(modelText: string, options?: {fractionOfOptimum?: number, mode?: "float"|"exact"}) => Promise<FrogTables>} frog all four tables
+ */
+
 export class FbcCoreError extends Error {
   /** @param {string} message what the engine said */
   constructor(message) {
@@ -103,9 +183,11 @@ async function instantiate(source) {
   // dropping these files on a web host is exactly how this is meant to be used, so the bytes
   // are the fallback rather than an error the caller has to understand
   try {
-    return (await WebAssembly.instantiateStreaming(response.clone(), {})).instance;
+    return (await WebAssembly.instantiateStreaming(response.clone(), {}))
+      .instance;
   } catch {
-    return (await WebAssembly.instantiate(await response.arrayBuffer(), {})).instance;
+    return (await WebAssembly.instantiate(await response.arrayBuffer(), {}))
+      .instance;
   }
 }
 
@@ -114,16 +196,33 @@ async function instantiate(source) {
  *
  * @param {BufferSource|WebAssembly.Module|Response|URL|string} source the module, its bytes,
  *   a response carrying it, or where to fetch it from
- * @returns {Promise<{fba: Function, fva: Function, reactionDeletion: Function,
- *   geneDeletion: Function, frog: Function}>} the five algorithms
+ * @returns {Promise<FbcCore>} the engine, ready to answer
  * @throws {FbcCoreError} when the module cannot be fetched, or is not this module
  */
 export async function load(source) {
   const instance = await instantiate(source);
-  const { memory, allocate, deallocate, run } = instance.exports;
-  for (const [name, value] of Object.entries({ memory, allocate, deallocate, run })) {
+  const {
+    memory,
+    allocate,
+    deallocate,
+    run,
+    archive,
+    archive_contents,
+    last_error,
+  } = instance.exports;
+  for (const [name, value] of Object.entries({
+    memory,
+    allocate,
+    deallocate,
+    run,
+    archive,
+    archive_contents,
+    last_error,
+  })) {
     if (value === undefined) {
-      throw new FbcCoreError(`the module exports no ${name}: it is not fbc_core.wasm`);
+      throw new FbcCoreError(
+        `the module exports no ${name}: it is not fbc_core.wasm`,
+      );
     }
   }
 
@@ -170,7 +269,9 @@ export async function load(source) {
       asked = put(encoder.encode(JSON.stringify(request)));
       out = allocate(WORD) >>> 0;
       if (out === 0) {
-        throw new FbcCoreError("the module could not allocate the answer's length");
+        throw new FbcCoreError(
+          "the module could not allocate the answer's length",
+        );
       }
       const pointer = run(model[0], model[1], asked[0], asked[1], out) >>> 0;
       // read the length after the call: the memory may have grown and detached any view of it
@@ -202,7 +303,131 @@ export async function load(source) {
     return response.result.ok;
   }
 
+  /**
+   * Reads a buffer the module handed over, and gives it back.
+   *
+   * @param {number} pointer where it is
+   * @param {number} length how long it is
+   * @returns {Uint8Array} a copy, owned by the caller
+   */
+  function take(pointer, length) {
+    try {
+      // a copy: the module's memory can grow and detach any view of it
+      return new Uint8Array(memory.buffer, pointer, length).slice();
+    } finally {
+      deallocate(pointer, length);
+    }
+  }
+
+  /** Why the last archive call gave nothing. */
+  function reason() {
+    let out = 0;
+    try {
+      out = allocate(WORD) >>> 0;
+      if (out === 0) {
+        return "the module could not allocate the reason's length";
+      }
+      const pointer = last_error(out) >>> 0;
+      const length = new DataView(memory.buffer).getUint32(out, true);
+      if (pointer === 0 || length === 0) {
+        if (pointer !== 0) {
+          deallocate(pointer, length);
+        }
+        return "the module gave no reason";
+      }
+      return decoder.decode(take(pointer, length));
+    } finally {
+      deallocate(out, WORD);
+    }
+  }
+
+  /**
+   * One call that answers in bytes rather than in the contract's JSON.
+   *
+   * An archive is a zip, which has no room for a success flag, so a failure is the null
+   * pointer and the reason comes from the module separately.
+   *
+   * @param {Function} entry the module's function
+   * @param {Uint8Array} input what to hand it
+   * @returns {Uint8Array} what it gave back
+   * @throws {FbcCoreError} with the module's own words
+   */
+  function bytesCall(entry, input) {
+    let given = [0, 0];
+    let out = 0;
+    try {
+      given = put(input);
+      out = allocate(WORD) >>> 0;
+      if (out === 0) {
+        throw new FbcCoreError(
+          "the module could not allocate the answer's length",
+        );
+      }
+      const pointer = entry(given[0], given[1], out) >>> 0;
+      const length = new DataView(memory.buffer).getUint32(out, true);
+      if (pointer === 0) {
+        throw new FbcCoreError(reason());
+      }
+      return take(pointer, length);
+    } finally {
+      deallocate(given[0], given[1]);
+      deallocate(out, WORD);
+    }
+  }
+
   return {
+    /**
+     * Writes a FROG report, or several, into a COMBINE archive.
+     *
+     * Every decision about the archive - where the model goes, which entry is the master,
+     * what a report's directory is called, which format URI declares each file - is the
+     * engine's. A caller hands over the model and the reports and gets bytes.
+     *
+     * @param {ArchiveSpec} spec the model, what to call it, the reports to put beside it,
+     *   and an archive to add them to rather than starting a new one
+     * @returns {Promise<Uint8Array>} the archive
+     * @throws {FbcCoreError} when the engine reported a reason instead of an archive
+     */
+    async writeArchive({ filename, model, reports, into = null }) {
+      const description = {
+        filename,
+        model,
+        reports,
+        into: into === null ? null : Array.from(into),
+      };
+      return bytesCall(archive, encoder.encode(JSON.stringify(description)));
+    },
+
+    /**
+     * Reads a COMBINE archive: the model it is about, and every FROG report in it.
+     *
+     * What counts as a report is the engine's decision, read from the manifest's format
+     * URIs. A caller never matches a filename or parses a manifest.
+     *
+     * @param {Uint8Array} bytes the archive
+     * @returns {Promise<ArchiveContents>} what it holds
+     * @throws {FbcCoreError} when the archive could not be read
+     */
+    async readArchive(bytes) {
+      return JSON.parse(decoder.decode(bytesCall(archive_contents, bytes)));
+    },
+
+    /**
+     * What the model holds, without solving anything.
+     *
+     * The lists are in document order, which is the order the tables come back in, so a
+     * caller can split them into contiguous pieces and put the answers back together by
+     * position. This is what makes a progress bar and a time estimate possible: how much
+     * work a run is, before any of it has been done.
+     *
+     * @param {string} modelText the SBML document
+     * @returns {Promise<ModelShape>} the row names of the variability and deletion tables,
+     *   the objectives, and the problem's size
+     */
+    async describe(modelText) {
+      return call(modelText, { algorithm: "describe" });
+    },
+
     /**
      * Flux balance analysis.
      *
@@ -226,7 +451,12 @@ export async function load(source) {
      */
     async fva(
       modelText,
-      { fractionOfOptimum = 1, reactions = null, objective = null, mode = "float" } = {},
+      {
+        fractionOfOptimum = 1,
+        reactions = null,
+        objective = null,
+        mode = "float",
+      } = {},
     ) {
       return call(modelText, {
         algorithm: "fva",
@@ -266,7 +496,10 @@ export async function load(source) {
      *   arithmetic
      * @returns {Promise<object[]>} one row per gene product
      */
-    async geneDeletion(modelText, { genes = null, objective = null, mode = "float" } = {}) {
+    async geneDeletion(
+      modelText,
+      { genes = null, objective = null, mode = "float" } = {},
+    ) {
       return call(modelText, {
         algorithm: "gene_deletion",
         objective,

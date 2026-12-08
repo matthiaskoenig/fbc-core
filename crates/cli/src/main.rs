@@ -29,6 +29,31 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// A FROG report of the model, written as a COMBINE archive.
+    Archive {
+        /// The SBML document to analyse.
+        model: PathBuf,
+        /// Where to write the archive.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// The fraction of the optimum the objective is held at in the variability table.
+        #[arg(long, default_value_t = 1.0)]
+        fraction: f64,
+        /// Solve in exact rational arithmetic rather than floating point.
+        #[arg(long)]
+        exact: bool,
+        /// The day the report is dated, as `YYYY-MM-DD`. Today unless given.
+        #[arg(long)]
+        date: Option<String>,
+        /// The directory the report goes in, under `./FROG`.
+        #[arg(long, default_value = "fbc-core")]
+        key: String,
+    },
+    /// What the model holds: the rows each table will have, without solving anything.
+    Describe {
+        /// The SBML document to read.
+        model: PathBuf,
+    },
     /// All four FROG tables of the model.
     Frog {
         /// The SBML document to analyse.
@@ -108,6 +133,12 @@ impl Command {
     /// the request rather than of the flag.
     fn parts(self) -> Result<(PathBuf, Value), String> {
         match self {
+            // The archive command does not go through the algorithm contract: it writes bytes,
+            // and `main` handles it before this.
+            Command::Archive { .. } => {
+                unreachable!("the archive command is handled before the request is built")
+            }
+            Command::Describe { model } => Ok((model, json!({ "algorithm": "describe" }))),
             Command::Frog {
                 model,
                 fraction,
@@ -197,7 +228,20 @@ fn subset(names: Vec<String>) -> Option<Vec<String>> {
 }
 
 fn main() -> ExitCode {
-    let (path, request) = match Cli::parse().command.parts() {
+    let command = Cli::parse().command;
+    if let Command::Archive {
+        model,
+        output,
+        fraction,
+        exact,
+        date,
+        key,
+    } = command
+    {
+        return archive(&model, &output, fraction, exact, date, &key);
+    }
+
+    let (path, request) = match command.parts() {
         Ok(parts) => parts,
         Err(message) => return report(&refusal(message)),
     };
@@ -211,6 +255,129 @@ fn main() -> ExitCode {
         )),
     };
     report(&answer)
+}
+
+/// Writes a FROG report of the model as a COMBINE archive.
+///
+/// The tables come from the engine and so does the archive: where each file goes, which entry
+/// is the master and what declares it are decisions this program does not make, so that an
+/// archive from the command line, from Python and from a browser are the same archive.
+fn archive(
+    model_path: &std::path::Path,
+    output: &std::path::Path,
+    fraction: f64,
+    exact: bool,
+    date: Option<String>,
+    key: &str,
+) -> ExitCode {
+    let fraction = match finite(fraction) {
+        Ok(f) => f,
+        Err(message) => return report(&refusal(message)),
+    };
+    let text = match std::fs::read_to_string(model_path) {
+        Ok(text) => text,
+        Err(e) => {
+            return report(&refusal(format!(
+                "the model file {} could not be read: {e}",
+                model_path.display()
+            )));
+        }
+    };
+
+    // The archive names the model after the file it came from, which is what a FROG report is
+    // about: not the document's own identifier, which need not be a filename at all.
+    let filename = model_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "model.xml".to_string());
+
+    let request = json!({
+        "algorithm": "frog",
+        "fraction_of_optimum": fraction,
+        "mode": mode(exact),
+    });
+    let answer = run_json(&text, &request.to_string());
+    let value: Value = match serde_json::from_str(&answer) {
+        Ok(v) => v,
+        Err(e) => return report(&refusal(format!("the answer could not be read: {e}"))),
+    };
+    let Some(tables) = value["result"].get("ok") else {
+        return report(&answer);
+    };
+
+    let spec = json!({
+        "filename": filename,
+        "model": text,
+        "reports": [{
+            "key": key,
+            "metadata": {
+                "frog_version": "0.0.2",
+                "model_filename": filename,
+                "model_md5": fbc_core_omex::md5_of(text.as_bytes()),
+                "model_sha256": fbc_core_omex::sha256_of(text.as_bytes()),
+                "frog_id": key,
+                "frog_date": date.unwrap_or_else(today),
+                "software": {
+                    "frog": {
+                        "name": "fbc-core",
+                        "version": env!("CARGO_PKG_VERSION"),
+                        "url": "https://github.com/matthiaskoenig/fbc-core",
+                    },
+                    "solver": {
+                        "name": env!("FBC_CORE_SOLVER"),
+                        "version": env!("FBC_CORE_SOLVER_VERSION"),
+                    },
+                },
+                "environment": std::env::consts::OS,
+            },
+            "objective": tables["objective"],
+            "fva": tables["fva"],
+            "reaction_deletion": tables["reaction_deletion"],
+            "gene_deletion": tables["gene_deletion"],
+        }],
+    });
+
+    let bytes = match fbc_core_abi::archive::write(&spec.to_string()) {
+        Ok(bytes) => bytes,
+        Err(message) => return report(&refusal(message)),
+    };
+    match std::fs::write(output, &bytes) {
+        Ok(()) => {
+            let _ = put(
+                &mut std::io::stdout(),
+                &format!("{} ({} bytes)", output.display(), bytes.len()),
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => report(&refusal(format!(
+            "the archive could not be written to {}: {e}",
+            output.display()
+        ))),
+    }
+}
+
+/// Today, as the metadata schema writes a date.
+///
+/// The clock is the command line's to reach, never the engine's: the wasm module has none, and
+/// a report's date is a parameter there.
+fn today() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let days = seconds / 86_400;
+    // Days since 1970-01-01 to a civil date, by Howard Hinnant's algorithm.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 /// A failure of this program, in the shape the contract gives every other failure.
