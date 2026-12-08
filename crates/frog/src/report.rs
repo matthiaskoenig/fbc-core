@@ -83,8 +83,17 @@ pub struct FrogMetadata {
     #[serde(default = "default_frog_version")]
     pub frog_version: String,
     /// The file the report is about, as the archive names it.
+    ///
+    /// Absent when a report is being built to go into an archive: the archive names the
+    /// document it is actually carrying, which is what stops a report describing a different
+    /// file than the one beside it. A report read back always carries it.
+    #[serde(default)]
     pub model_filename: String,
     /// The md5 of that file's bytes.
+    ///
+    /// Absent for the same reason as [`Self::model_filename`]: the archive takes the digest
+    /// from the bytes it is carrying rather than from what a caller claims about them.
+    #[serde(default)]
     pub model_md5: String,
     /// The sha256 of that file's bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
