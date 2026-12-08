@@ -36,6 +36,86 @@ const decoder = new TextDecoder();
  * nothing - a panic in wasm is a trap, and a trapped module is dead - so it reports the reason
  * and this is where that reason becomes an exception.
  */
+/**
+ * One FROG report to put in an archive: the directory it goes in, what produced it, and the
+ * four tables.
+ *
+ * @typedef {{key: string, metadata: object, objective: object[], fva: object[], reaction_deletion: object[], gene_deletion: object[]}} ReportSpec
+ */
+
+/**
+ * What to build an archive from. `into` adds the reports to an archive that exists instead
+ * of starting a new one.
+ *
+ * @typedef {{filename: string, model: string, reports: ReportSpec[], into?: Uint8Array|null}} ArchiveSpec
+ */
+
+/**
+ * A FROG report an archive held, with the key its directory gave it.
+ *
+ * @typedef {{key: string, location: string, report: object}} FoundReport
+ */
+
+/**
+ * What an archive holds: the model it is about, and every FROG report in it.
+ *
+ * @typedef {{filename: string, model: string, reports: FoundReport[]}} ArchiveContents
+ */
+
+/**
+ * What a model holds, in document order, which is the order the tables come back in.
+ *
+ * @typedef {{model: string, reactions: string[], genes: string[], objectives: string[], active_objective: string, species: number}} ModelShape
+ */
+
+/**
+ * How a call does its arithmetic, and which objective and subset it covers.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact"}} Options
+ */
+
+/**
+ * As [[Options]], and the reactions to cover; absent or null means every reaction.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact", reactions?: string[]|null}} ReactionOptions
+ */
+
+/**
+ * As [[Options]], and the genes to cover; absent or null means every gene product.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact", genes?: string[]|null}} GeneOptions
+ */
+
+/**
+ * As [[ReactionOptions]], and the fraction of the optimum the objective is held at.
+ *
+ * @typedef {{objective?: string|null, mode?: "float"|"exact", reactions?: string[]|null, fractionOfOptimum?: number}} FvaOptions
+ */
+
+/**
+ * The four FROG tables.
+ *
+ * @typedef {{objective: object[], fva: object[], reaction_deletion: object[], gene_deletion: object[]}} FrogTables
+ */
+
+/**
+ * The engine, instantiated: every call this wrapper offers over one module.
+ *
+ * Written out rather than left to inference, because the type a caller sees is this
+ * annotation: a method missing here is a method a TypeScript caller cannot reach, however
+ * well it works at run time.
+ *
+ * @typedef {object} FbcCore
+ * @property {(modelText: string) => Promise<ModelShape>} describe what the model holds, without solving
+ * @property {(spec: ArchiveSpec) => Promise<Uint8Array>} writeArchive a FROG report into a COMBINE archive
+ * @property {(bytes: Uint8Array) => Promise<ArchiveContents>} readArchive the model and reports an archive holds
+ * @property {(modelText: string, options?: Options) => Promise<object[]>} fba flux balance analysis
+ * @property {(modelText: string, options?: FvaOptions) => Promise<object[]>} fva flux variability analysis
+ * @property {(modelText: string, options?: ReactionOptions) => Promise<object[]>} reactionDeletion single reaction deletion
+ * @property {(modelText: string, options?: GeneOptions) => Promise<object[]>} geneDeletion single gene deletion
+ * @property {(modelText: string, options?: {fractionOfOptimum?: number, mode?: "float"|"exact"}) => Promise<FrogTables>} frog all four tables
+ */
+
 export class FbcCoreError extends Error {
   /** @param {string} message what the engine said */
   constructor(message) {
@@ -116,8 +196,7 @@ async function instantiate(source) {
  *
  * @param {BufferSource|WebAssembly.Module|Response|URL|string} source the module, its bytes,
  *   a response carrying it, or where to fetch it from
- * @returns {Promise<{fba: Function, fva: Function, reactionDeletion: Function,
- *   geneDeletion: Function, frog: Function}>} the five algorithms
+ * @returns {Promise<FbcCore>} the engine, ready to answer
  * @throws {FbcCoreError} when the module cannot be fetched, or is not this module
  */
 export async function load(source) {
@@ -304,11 +383,8 @@ export async function load(source) {
      * what a report's directory is called, which format URI declares each file - is the
      * engine's. A caller hands over the model and the reports and gets bytes.
      *
-     * @param {{filename: string, model: string,
-     *   reports: {key: string, metadata: object, objective: object[], fva: object[],
-     *     reaction_deletion: object[], gene_deletion: object[]}[],
-     *   into?: Uint8Array|null}} spec the model, what to call it, the reports to put beside
-     *   it, and an archive to add them to rather than starting a new one
+     * @param {ArchiveSpec} spec the model, what to call it, the reports to put beside it,
+     *   and an archive to add them to rather than starting a new one
      * @returns {Promise<Uint8Array>} the archive
      * @throws {FbcCoreError} when the engine reported a reason instead of an archive
      */
@@ -329,8 +405,7 @@ export async function load(source) {
      * URIs. A caller never matches a filename or parses a manifest.
      *
      * @param {Uint8Array} bytes the archive
-     * @returns {Promise<{filename: string, model: string,
-     *   reports: {key: string, location: string, report: object}[]}>} what it holds
+     * @returns {Promise<ArchiveContents>} what it holds
      * @throws {FbcCoreError} when the archive could not be read
      */
     async readArchive(bytes) {
@@ -346,9 +421,8 @@ export async function load(source) {
      * work a run is, before any of it has been done.
      *
      * @param {string} modelText the SBML document
-     * @returns {Promise<{model: string, reactions: string[], genes: string[],
-     *   objectives: string[], active_objective: string, species: number}>} the row names of
-     *   the variability and deletion tables, the objectives, and the problem's size
+     * @returns {Promise<ModelShape>} the row names of the variability and deletion tables,
+     *   the objectives, and the problem's size
      */
     async describe(modelText) {
       return call(modelText, { algorithm: "describe" });
