@@ -10,9 +10,12 @@ repo_url = "https://github.com/matthiaskoenig/fbc-core"
 repo_name = "matthiaskoenig/fbc-core"
 edit_uri = "edit/develop/docs/"
 
+extra_css = ["stylesheets/extra.css"]
+
 nav = [
   { "fbc-core" = "index.md" },
   { "Install" = "install.md" },
+  { "Rust" = "rust.md" },
   { "Python" = "python.md" },
   { "JavaScript" = "javascript.md" },
   { "Command line" = "cli.md" },

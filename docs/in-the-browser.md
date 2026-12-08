@@ -27,7 +27,7 @@ answer than a number from ours. The report got about twice as fast when presolve
 re-running on solves that start from a basis, and the browser figure above was measured before
 that, so it is left to the page rather than restated here.
 
-The module is 3.06 MB, 977 kB gzipped. That is the whole download: a person checking a model
+The module is 3.52 MB, 1.15 MB gzipped. That is the whole download: a person checking a model
 needs a page, not an account on a service.
 
 ## Where the numbers come from
