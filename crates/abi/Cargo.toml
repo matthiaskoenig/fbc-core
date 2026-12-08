@@ -10,6 +10,7 @@ description = "The JSON contract of fbc-core, shared by the command line, the Py
 [dependencies]
 fbc-core-algorithms = { path = "../algorithms", version = "0.1" }
 fbc-core-frog = { path = "../frog", version = "0.1" }
+fbc-core-omex = { path = "../omex", version = "0.1" }
 fbc-core-model = { path = "../model", version = "0.1" }
 sbmlsim-sbml.workspace = true
 serde.workspace = true

@@ -17,14 +17,18 @@
 //! the solver's own message, and `Lp::certify_infeasible` gives the Farkas multipliers. A
 //! caller that needs the distinction calls those instead of [`tables`].
 
+pub mod report;
+
+pub use report::{FrogMetadata, FrogReport, ReportError, Tool, files};
+
 use fbc_core_algorithms::{
     Mode, Status, fba_all_with, fva_with, gene_deletion_with, reaction_deletion_with,
 };
 use fbc_core_model::FbcModel;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The status of a row, as FROG spells it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StatusCode {
     /// An optimal solution was found.
@@ -42,7 +46,7 @@ pub fn status_code(status: &Status) -> StatusCode {
 }
 
 /// A row of `01_objective.tsv`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrogObjective {
     /// The model's identifier.
     pub model: String,
@@ -55,7 +59,7 @@ pub struct FrogObjective {
 }
 
 /// A row of `02_fva.tsv`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrogFvaSingle {
     /// The model's identifier.
     pub model: String,
@@ -76,7 +80,7 @@ pub struct FrogFvaSingle {
 }
 
 /// A row of `04_reaction_deletion.tsv`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrogReactionDeletion {
     /// The model's identifier.
     pub model: String,
@@ -91,7 +95,7 @@ pub struct FrogReactionDeletion {
 }
 
 /// A row of `03_gene_deletion.tsv`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrogGeneDeletion {
     /// The model's identifier.
     pub model: String,
@@ -106,7 +110,7 @@ pub struct FrogGeneDeletion {
 }
 
 /// The four tables.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrogTables {
     /// One row per objective of the model.
     pub objective: Vec<FrogObjective>,

@@ -120,8 +120,17 @@ async function instantiate(source) {
  */
 export async function load(source) {
   const instance = await instantiate(source);
-  const { memory, allocate, deallocate, run } = instance.exports;
-  for (const [name, value] of Object.entries({ memory, allocate, deallocate, run })) {
+  const { memory, allocate, deallocate, run, archive, archive_contents, last_error } =
+    instance.exports;
+  for (const [name, value] of Object.entries({
+    memory,
+    allocate,
+    deallocate,
+    run,
+    archive,
+    archive_contents,
+    last_error,
+  })) {
     if (value === undefined) {
       throw new FbcCoreError(`the module exports no ${name}: it is not fbc_core.wasm`);
     }
@@ -202,7 +211,117 @@ export async function load(source) {
     return response.result.ok;
   }
 
+  /**
+   * Reads a buffer the module handed over, and gives it back.
+   *
+   * @param {number} pointer where it is
+   * @param {number} length how long it is
+   * @returns {Uint8Array} a copy, owned by the caller
+   */
+  function take(pointer, length) {
+    try {
+      // a copy: the module's memory can grow and detach any view of it
+      return new Uint8Array(memory.buffer, pointer, length).slice();
+    } finally {
+      deallocate(pointer, length);
+    }
+  }
+
+  /** Why the last archive call gave nothing. */
+  function reason() {
+    let out = 0;
+    try {
+      out = allocate(WORD) >>> 0;
+      if (out === 0) {
+        return "the module could not allocate the reason's length";
+      }
+      const pointer = last_error(out) >>> 0;
+      const length = new DataView(memory.buffer).getUint32(out, true);
+      if (pointer === 0 || length === 0) {
+        if (pointer !== 0) {
+          deallocate(pointer, length);
+        }
+        return "the module gave no reason";
+      }
+      return decoder.decode(take(pointer, length));
+    } finally {
+      deallocate(out, WORD);
+    }
+  }
+
+  /**
+   * One call that answers in bytes rather than in the contract's JSON.
+   *
+   * An archive is a zip, which has no room for a success flag, so a failure is the null
+   * pointer and the reason comes from the module separately.
+   *
+   * @param {Function} entry the module's function
+   * @param {Uint8Array} input what to hand it
+   * @returns {Uint8Array} what it gave back
+   * @throws {FbcCoreError} with the module's own words
+   */
+  function bytesCall(entry, input) {
+    let given = [0, 0];
+    let out = 0;
+    try {
+      given = put(input);
+      out = allocate(WORD) >>> 0;
+      if (out === 0) {
+        throw new FbcCoreError("the module could not allocate the answer's length");
+      }
+      const pointer = entry(given[0], given[1], out) >>> 0;
+      const length = new DataView(memory.buffer).getUint32(out, true);
+      if (pointer === 0) {
+        throw new FbcCoreError(reason());
+      }
+      return take(pointer, length);
+    } finally {
+      deallocate(given[0], given[1]);
+      deallocate(out, WORD);
+    }
+  }
+
   return {
+    /**
+     * Writes a FROG report, or several, into a COMBINE archive.
+     *
+     * Every decision about the archive - where the model goes, which entry is the master,
+     * what a report's directory is called, which format URI declares each file - is the
+     * engine's. A caller hands over the model and the reports and gets bytes.
+     *
+     * @param {{filename: string, model: string,
+     *   reports: {key: string, metadata: object, objective: object[], fva: object[],
+     *     reaction_deletion: object[], gene_deletion: object[]}[],
+     *   into?: Uint8Array|null}} spec the model, what to call it, the reports to put beside
+     *   it, and an archive to add them to rather than starting a new one
+     * @returns {Promise<Uint8Array>} the archive
+     * @throws {FbcCoreError} when the engine reported a reason instead of an archive
+     */
+    async writeArchive({ filename, model, reports, into = null }) {
+      const description = {
+        filename,
+        model,
+        reports,
+        into: into === null ? null : Array.from(into),
+      };
+      return bytesCall(archive, encoder.encode(JSON.stringify(description)));
+    },
+
+    /**
+     * Reads a COMBINE archive: the model it is about, and every FROG report in it.
+     *
+     * What counts as a report is the engine's decision, read from the manifest's format
+     * URIs. A caller never matches a filename or parses a manifest.
+     *
+     * @param {Uint8Array} bytes the archive
+     * @returns {Promise<{filename: string, model: string,
+     *   reports: {key: string, location: string, report: object}[]}>} what it holds
+     * @throws {FbcCoreError} when the archive could not be read
+     */
+    async readArchive(bytes) {
+      return JSON.parse(decoder.decode(bytesCall(archive_contents, bytes)));
+    },
+
     /**
      * Flux balance analysis.
      *

@@ -27,6 +27,8 @@ use fbc_core_algorithms::{
 };
 use fbc_core_frog::{FrogTables, tables_with};
 use fbc_core_model::FbcModel;
+pub mod archive;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
