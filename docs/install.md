@@ -32,13 +32,11 @@ through the same JSON contract.
 
     ```toml
     [dependencies]
-    fbc-core-frog = { git = "https://github.com/matthiaskoenig/fbc-core" }
-    fbc-core-model = { git = "https://github.com/matthiaskoenig/fbc-core" }
-    sbmlsim-sbml = "0.73"
+    fbc-core = { git = "https://github.com/matthiaskoenig/fbc-core" }
     ```
 
-    The library crates are not on crates.io yet, so a project depends on them from the
-    repository. See [Rust](rust.md) for a whole FROG analysis with them.
+    The crates are not on crates.io yet, so a project depends on the repository. See
+    [Rust](rust.md) for a whole FROG analysis with it.
 
 ## Python version support
 

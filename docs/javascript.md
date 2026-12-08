@@ -49,45 +49,50 @@ npm install fbc-core
 
 ## A FROG analysis
 
-The four tables of a FROG report of one SBML model, in Node. This is
+The four tables of a FROG report of one SBML model, then the whole report as a COMBINE archive,
+in Node. This is
 [`js/examples/frog.mjs`](https://github.com/matthiaskoenig/fbc-core/blob/develop/js/examples/frog.mjs),
 which CI runs on every commit:
 
 ```javascript
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { load } from "fbc-core";
 
-const path = process.argv[2];
-if (!path) {
-  console.error("usage: node frog.mjs <model.xml>");
+const [model, output] = process.argv.slice(2);
+if (!model || !output) {
+  console.error("usage: node frog.mjs <model.xml> <report.omex>");
   process.exit(2);
 }
 
 // the module, found wherever the package was installed
 const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
+const modelText = await readFile(model, "utf8");
 
-// every objective, at 100 % of the optimum in the flux variability table
-const modelText = await readFile(path, "utf8");
-const tables = await core.frog(modelText, { fractionOfOptimum: 1 });
-
+// the four tables of a FROG report
+const tables = await core.frog(modelText);
 for (const row of tables.objective) {
-  console.error(
+  console.log(
     row.status === "optimal"
       ? `objective ${row.objective}: optimal, ${row.value}`
       : `objective ${row.objective}: infeasible`,
   );
 }
-console.error(`${tables.fva.length} flux variability rows`);
-console.error(`${tables.reaction_deletion.length} reaction deletions`);
-console.error(`${tables.gene_deletion.length} gene deletions`);
+console.log(`${tables.fva.length} flux variability rows`);
+console.log(`${tables.reaction_deletion.length} reaction deletions`);
+console.log(`${tables.gene_deletion.length} gene deletions`);
 
-console.log(JSON.stringify(tables, null, 2));
+// the whole report: the tables, and the record of what produced them, beside the model
+const archive = await core.archive(modelText, tables, { filename: basename(model) });
+await writeFile(output, archive);
+const { version, solver, solverVersion } = core.about;
+console.log(`${output}: fbc-core ${version}, ${solver} ${solverVersion}`);
 ```
 
 In a directory where `npm install fbc-core` has run:
 
 ```bash
-node frog.mjs e_coli_core.xml > e_coli_core.frog.json
+node frog.mjs e_coli_core.xml e_coli_core.omex
 ```
 
 ```text
@@ -95,7 +100,13 @@ objective obj: optimal, 0.8739215069684303
 95 flux variability rows
 95 reaction deletions
 137 gene deletions
+e_coli_core.omex: fbc-core 0.1.5, feasible 0.4.0
 ```
+
+`core.archive` dates the report today and records where it ran; its options name the model's
+file (`filename`), the report's directory and id (`key`), and override the `date` and the
+`environment`. `core.about` says what the engine is - `version`, `solver`, `solverVersion` -
+which is what the report's `metadata.json` records.
 
 ### In a page
 
@@ -141,8 +152,10 @@ same fields as in [Python](python.md), because both go through one JSON contract
 
 | Call | What it does |
 |---|---|
+| `archive(modelText, tables, options?)` | the engine's own FROG report of the tables, as the bytes of a COMBINE archive |
+| `about` | the engine's `version`, its `solver` and `solverVersion`, `abiVersion` and `frogVersion` |
 | `describe(modelText)` | what the model holds - its reactions, genes and objectives in document order - without solving anything |
-| `writeArchive(spec)` | a FROG report, the tables and the record of what produced them, into the bytes of a COMBINE archive |
+| `writeArchive(spec)` | any FROG reports, with a record of what produced them that the caller writes, into a COMBINE archive, or added to one |
 | `readArchive(bytes)` | the model and every FROG report an archive holds |
 
 The archive is laid out by the engine, as described in [The FROG report](frog.md), so an

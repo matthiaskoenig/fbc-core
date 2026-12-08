@@ -13,6 +13,6 @@ path = "src/main.rs"
 
 [dependencies]
 fbc-core-abi = { path = "../abi", version = "0.1" }
-fbc-core-omex = { path = "../omex", version = "0.1" }
+fbc-core = { path = "../core", version = "0.1" }
 clap.workspace = true
 serde_json.workspace = true

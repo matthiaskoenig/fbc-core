@@ -74,14 +74,33 @@ them. Handed on, it is a COMBINE archive that carries the model beside it:
   <text class="cd-mono cd-start" x="572" y="319">04_reaction_deletion.tsv</text>
 </svg>
 
-```python
-tables = fbc_core.frog(model_text)
-# dict_keys(['objective', 'fva', 'reaction_deletion', 'gene_deletion'])
-```
+=== "Rust"
 
-```bash
-fbc-core archive e_coli_core.xml -o e_coli_core.omex
-```
+    ```rust
+    let tables = fbc_core::frog(&text)?;
+    let options = fbc_core::ReportOptions::default();
+    let archive = fbc_core::archive("e_coli_core.xml", &text, &tables, &options)?;
+    ```
+
+=== "JavaScript"
+
+    ```javascript
+    const tables = await core.frog(modelText);
+    const archive = await core.archive(modelText, tables, { filename: "e_coli_core.xml" });
+    ```
+
+=== "Python"
+
+    ```python
+    tables = fbc_core.frog(model_text)
+    archive = fbc_core.archive(model_text, tables, filename="e_coli_core.xml")
+    ```
+
+=== "Command line"
+
+    ```bash
+    fbc-core archive e_coli_core.xml -o e_coli_core.omex
+    ```
 
 The archive's layout is decided in `fbc-core-omex` and nowhere else, so an archive from the
 command line, from Python and from a page is the same archive. A reader finds a report by the

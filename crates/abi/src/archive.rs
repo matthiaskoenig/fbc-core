@@ -18,8 +18,18 @@ use serde::{Deserialize, Serialize};
 pub struct ReportSpec {
     /// The directory it goes in, under `./FROG`. Normally the curator's name.
     pub key: String,
-    /// What produced it.
-    pub metadata: FrogMetadata,
+    /// What produced it. Left out, the report is this engine's own, and the record is the
+    /// one [`fbc_core::metadata`] writes from `key`, `date` and `environment`: a caller which
+    /// ran the engine never has to know what a report says about the software behind it.
+    #[serde(default)]
+    pub metadata: Option<FrogMetadata>,
+    /// The day the report is dated, as `YYYY-MM-DD`, when `metadata` is left out. A caller
+    /// in a page passes it, because the module has no clock.
+    #[serde(default)]
+    pub date: Option<String>,
+    /// Where it ran, when `metadata` is left out.
+    #[serde(default)]
+    pub environment: Option<String>,
     /// The numbers.
     #[serde(flatten)]
     pub tables: FrogTables,
@@ -79,12 +89,21 @@ pub fn write(spec_json: &str) -> Result<Vec<u8>, String> {
     let reports: Vec<ReportEntry> = spec
         .reports
         .into_iter()
-        .map(|r| ReportEntry {
-            key: r.key,
-            report: FrogReport {
-                metadata: r.metadata,
-                tables: r.tables,
-            },
+        .map(|r| {
+            let metadata = r.metadata.unwrap_or_else(|| {
+                fbc_core::metadata(&fbc_core::ReportOptions {
+                    key: r.key.clone(),
+                    date: r.date,
+                    environment: r.environment,
+                })
+            });
+            ReportEntry {
+                key: r.key,
+                report: FrogReport {
+                    metadata,
+                    tables: r.tables,
+                },
+            }
         })
         .collect();
 

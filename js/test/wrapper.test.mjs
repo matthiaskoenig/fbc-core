@@ -273,3 +273,45 @@ test("what is not an archive is refused in words, not as empty bytes", async () 
     },
   );
 });
+
+test("the engine says what it is, its solver and that solver's version", async () => {
+  const core = await load(wasmBytes());
+  const { version } = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(core.about.version, version);
+  assert.equal(core.about.solver, "feasible");
+  assert.match(core.about.solverVersion, /^\d+\.\d+\.\d+$/);
+  assert.equal(core.about.abiVersion, 1);
+  assert.ok(Object.isFrozen(core.about));
+});
+
+test("archive writes the engine's own report, dated and with its solver named", async () => {
+  const core = await load(wasmBytes());
+  const model = modelText();
+  const tables = await core.frog(model);
+
+  const bytes = await core.archive(model, tables, {
+    filename: "e_coli_core.xml",
+    key: "curator",
+  });
+  const held = await core.readArchive(bytes);
+  assert.equal(held.filename, "e_coli_core.xml");
+  assert.equal(held.model, model);
+  assert.deepEqual(
+    held.reports.map((r) => r.key),
+    ["curator"],
+  );
+  const { metadata } = held.reports[0].report;
+  assert.deepEqual(metadata.software, {
+    frog: {
+      name: "fbc-core",
+      version: core.about.version,
+      url: "https://github.com/matthiaskoenig/fbc-core",
+    },
+    solver: { name: core.about.solver, version: core.about.solverVersion },
+  });
+  assert.equal(metadata.frog_date, new Date().toISOString().slice(0, 10));
+  assert.match(metadata.environment, /^Node /);
+  assert.equal(held.reports[0].report.fva.length, tables.fva.length);
+});

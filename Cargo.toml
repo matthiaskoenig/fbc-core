@@ -7,6 +7,7 @@ members = [
     "crates/frog",
     "crates/omex",
     "crates/abi",
+    "crates/core",
     "crates/cli",
     "crates/python",
     "crates/wasm",
@@ -25,7 +26,9 @@ repository = "https://github.com/matthiaskoenig/fbc-core"
 [workspace.dependencies]
 sbmlsim-sbml = "0.73"
 thiserror = "2"
-feasible = { version = "0.4", features = ["exact"] }
+# pinned exactly: a FROG report names the solver's version, which fbc-core-lp states as a
+# constant, and an exact requirement is what makes that constant true in every build
+feasible = { version = "=0.4.0", features = ["exact"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # independent solves at once, on native builds only: see crates/algorithms/src/parallel.rs

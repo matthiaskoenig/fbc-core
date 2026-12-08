@@ -18,9 +18,12 @@ import { load } from "fbc-core";
 const core = await load(import.meta.resolve("fbc-core/fbc_core.wasm"));
 const tables = await core.frog(modelText);
 console.log(tables.objective[0].value, tables.fva.length);
+
+// the whole report, the tables and the record of what produced them, as a COMBINE archive
+const archive = await core.archive(modelText, tables, { filename: "e_coli_core.xml" });
 ```
 
-A whole program that runs a FROG analysis of an SBML file in Node is
+A whole program that runs a FROG analysis of an SBML file in Node and writes the archive is
 [`js/examples/frog.mjs`](https://github.com/matthiaskoenig/fbc-core/blob/develop/js/examples/frog.mjs).
 
 `load` takes the module as a `WebAssembly.Module`, its bytes, a `Response`, or a URL. In a page
@@ -39,10 +42,14 @@ holds no state between calls.
 | `reactionDeletion(modelText, options?)` | one row per reaction: the objective with it knocked out |
 | `geneDeletion(modelText, options?)` | one row per gene product: the objective with it knocked out |
 | `frog(modelText, options?)` | all four tables of a FROG report at once |
+| `archive(modelText, tables, options?)` | the whole report as the bytes of a COMBINE archive |
+| `readArchive(bytes)` | the model and every FROG report an archive holds |
+| `about` | the engine's `version`, its `solver` and `solverVersion`, which a report records |
 
 `options` may carry `objective` (an identifier, or the model's active one by default),
 `reactions` or `genes` (a subset by identifier, or all of them), `fractionOfOptimum` for `fva`
-and `frog`, and `mode`.
+and `frog`, and `mode`. `archive` takes `filename` (`model.xml`), `key` (`fbc-core`, the
+report's directory and id), `date` (today) and `environment` (where it ran).
 
 A refusal is an `FbcCoreError` carrying the engine's own words, never a returned error code:
 

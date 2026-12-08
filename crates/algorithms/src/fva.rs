@@ -31,6 +31,25 @@ use fbc_core_model::FbcModel;
 /// times the thinnest face that solves, rather than the ten times `1e-11` would leave.
 pub const HELD_SLACK: f64 = 1e-10;
 
+/// The fraction of the optimum, if it is one an objective can be held at.
+///
+/// Outside 0 to 1 this is not a relaxation at all. The fraction multiplies the optimum as a
+/// signed number, which is what cobrapy does, so a negative one *loosens* the held objective
+/// instead of constraining it: every row then reports the bounds of the whole feasible set
+/// rather than of the optimal face, and the table that comes back looks exactly like a correct
+/// one while being several times too wide. Above 1 it demands more than the optimum, and every
+/// row comes back infeasible. Neither is a question anyone means to ask, so neither is answered.
+pub fn fraction_of_optimum(value: f64) -> Result<f64, String> {
+    if value.is_finite() && (0.0..=1.0).contains(&value) {
+        Ok(value)
+    } else {
+        Err(format!(
+            "fraction_of_optimum is {value}, and it has to be a number from 0 to 1: outside \
+             that range it does not relax the objective, it changes which problem is solved"
+        ))
+    }
+}
+
 /// The bounds the held row takes to pin the objective at `target`.
 ///
 /// The bound is rounded TOWARDS feasibility, by [`HELD_SLACK`] of the optimum. A constraint bound

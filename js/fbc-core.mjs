@@ -38,9 +38,10 @@ const decoder = new TextDecoder();
  */
 /**
  * One FROG report to put in an archive: the directory it goes in, what produced it, and the
- * four tables.
+ * four tables. Without `metadata` the report is this engine's own, and the engine writes the
+ * record of it from `key`, `date` and `environment`.
  *
- * @typedef {{key: string, metadata: object, objective: object[], fva: object[], reaction_deletion: object[], gene_deletion: object[]}} ReportSpec
+ * @typedef {{key: string, metadata?: object, date?: string, environment?: string, objective: object[], fva: object[], reaction_deletion: object[], gene_deletion: object[]}} ReportSpec
  */
 
 /**
@@ -99,6 +100,20 @@ const decoder = new TextDecoder();
  */
 
 /**
+ * What the engine is. A FROG report names the software that produced it and the solver that
+ * software used, each with a version, and these are those.
+ *
+ * @typedef {{version: string, solver: string, solverVersion: string, abiVersion: number, frogVersion: string}} About
+ */
+
+/**
+ * What a report records about itself, beyond what the engine knows. Every field may be left
+ * out.
+ *
+ * @typedef {{filename?: string, key?: string, date?: string, environment?: string}} ReportOptions
+ */
+
+/**
  * The engine, instantiated: every call this wrapper offers over one module.
  *
  * Written out rather than left to inference, because the type a caller sees is this
@@ -106,6 +121,8 @@ const decoder = new TextDecoder();
  * well it works at run time.
  *
  * @typedef {object} FbcCore
+ * @property {About} about what the engine is: its version and its solver's
+ * @property {(modelText: string, tables: FrogTables, options?: ReportOptions) => Promise<Uint8Array>} archive a FROG report as a COMBINE archive
  * @property {(modelText: string) => Promise<ModelShape>} describe what the model holds, without solving
  * @property {(spec: ArchiveSpec) => Promise<Uint8Array>} writeArchive a FROG report into a COMBINE archive
  * @property {(bytes: Uint8Array) => Promise<ArchiveContents>} readArchive the model and reports an archive holds
@@ -122,6 +139,23 @@ export class FbcCoreError extends Error {
     super(message);
     this.name = "FbcCoreError";
   }
+}
+
+/** Today, as a FROG report dates itself: `YYYY-MM-DD`, in UTC. */
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Where this runs, as a FROG report records it: the browser, or Node and its platform. */
+function whereThisRuns() {
+  // Node first: it has a `navigator` too, which says less than its own platform does
+  if (typeof process !== "undefined" && process.versions?.node) {
+    return `Node ${process.versions.node} on ${process.platform}`;
+  }
+  if (typeof navigator !== "undefined" && typeof navigator.userAgent === "string") {
+    return navigator.userAgent;
+  }
+  return "unknown";
 }
 
 /**
@@ -375,7 +409,79 @@ export async function load(source) {
     }
   }
 
+  // asked once: the module cannot change what it is between two calls
+  const engine = await call("", { algorithm: "about" });
+  /** @type {About} */
+  const about = Object.freeze({
+    version: engine.version,
+    solver: engine.solver,
+    solverVersion: engine.solver_version,
+    abiVersion: engine.abi_version,
+    frogVersion: engine.frog_version,
+  });
+
+  /**
+   * Writes a FROG report, or several, into a COMBINE archive.
+   *
+   * @param {ArchiveSpec} spec what to build the archive from
+   * @returns {Promise<Uint8Array>} the archive
+   */
+  async function writeArchive({ filename, model, reports, into = null }) {
+    const description = {
+      filename,
+      model,
+      reports,
+      into: into === null ? null : Array.from(into),
+    };
+    return bytesCall(archive, encoder.encode(JSON.stringify(description)));
+  }
+
   return {
+    about,
+
+    /**
+     * A FROG report of the model, as the bytes of a COMBINE archive.
+     *
+     * The archive carries the model as its master entry and the report under
+     * `./FROG/<key>`: the four tables and `metadata.json`, which names this engine and its
+     * solver with their versions. The module has no clock and cannot see where it runs, so
+     * the date and the environment are taken here.
+     *
+     * @param {string} modelText the SBML document the tables are of
+     * @param {FrogTables} tables the four tables, as `frog` gave them for this document
+     * @param {ReportOptions} [options] what the archive calls the model (`model.xml` by
+     *   default), the report's directory and id (`fbc-core`), its date (today) and where it ran
+     * @returns {Promise<Uint8Array>} the archive
+     * @throws {FbcCoreError} when the engine reported a reason instead of an archive
+     */
+    async archive(
+      modelText,
+      tables,
+      {
+        filename = "model.xml",
+        key = "fbc-core",
+        date = today(),
+        environment = whereThisRuns(),
+      } = {},
+    ) {
+      const { objective, fva, reaction_deletion, gene_deletion } = tables;
+      return writeArchive({
+        filename,
+        model: modelText,
+        reports: [
+          {
+            key,
+            date,
+            environment,
+            objective,
+            fva,
+            reaction_deletion,
+            gene_deletion,
+          },
+        ],
+      });
+    },
+
     /**
      * Writes a FROG report, or several, into a COMBINE archive.
      *
@@ -388,14 +494,8 @@ export async function load(source) {
      * @returns {Promise<Uint8Array>} the archive
      * @throws {FbcCoreError} when the engine reported a reason instead of an archive
      */
-    async writeArchive({ filename, model, reports, into = null }) {
-      const description = {
-        filename,
-        model,
-        reports,
-        into: into === null ? null : Array.from(into),
-      };
-      return bytesCall(archive, encoder.encode(JSON.stringify(description)));
+    async writeArchive(spec) {
+      return writeArchive(spec);
     },
 
     /**
