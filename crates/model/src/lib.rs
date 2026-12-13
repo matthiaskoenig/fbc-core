@@ -107,6 +107,16 @@ pub enum ModelError {
         /// The objective.
         objective: String,
     },
+    /// The model carries the `<fbc:listOfFluxBounds>` of `fbc` Version 1, a bound as an element
+    /// of the model rather than an attribute of its reaction, which the flux analyses do not
+    /// read: solving it would leave every reaction without its bound.
+    #[error(
+        "the model carries {count} flux bounds of fbc version 1 (listOfFluxBounds), which the flux analyses do not read; convert the model to fbc version 2 or 3, where a bound is an attribute of its reaction"
+    )]
+    FluxBoundsOfVersion1 {
+        /// The number of `<fbc:fluxBound>` elements.
+        count: usize,
+    },
     /// The model carries `fbc` Version 3 user-defined constraints, which are not applied.
     #[error(
         "the model carries fbc user-defined constraints, which the flux analyses do not yet apply"
@@ -167,6 +177,11 @@ impl FbcModel {
     /// Builds the model from a document the reader has already read.
     pub fn from_sbml(model: &Model) -> Result<FbcModel, ModelError> {
         let fbc = model.fbc.as_ref().ok_or(ModelError::NoFbc)?;
+        if !fbc.flux_bounds.is_empty() {
+            return Err(ModelError::FluxBoundsOfVersion1 {
+                count: fbc.flux_bounds.len(),
+            });
+        }
         if fbc.has_user_defined_constraints {
             return Err(ModelError::UserDefinedConstraints);
         }

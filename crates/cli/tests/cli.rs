@@ -47,18 +47,18 @@ fn frog_writes_the_four_tables_and_exits_zero() {
 }
 
 #[test]
-fn a_model_the_reader_refuses_exits_one_and_says_why() {
-    // Review Focus 4: a model the reader refuses has to reach the caller as a refusal with a
+fn an_fbc_version_1_model_exits_one_and_says_why() {
+    // Review Focus 4: a model the engine refuses has to reach the caller as a refusal with a
     // reason, not as an empty answer or a crash
     let out = run(&["fba", FBC_V1]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("fbc"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("fbc version 1"), "{}", stderr(&out));
     // and the same reason is in the JSON, so a caller reading only stdout is not left guessing
     let message = json(&out)["result"]["error"]["message"]
         .as_str()
         .unwrap()
         .to_string();
-    assert!(message.contains("fbc"), "{message}");
+    assert!(message.contains("fbc version 1"), "{message}");
     assert!(stderr(&out).contains(&message), "{}", stderr(&out));
 }
 
