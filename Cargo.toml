@@ -24,7 +24,7 @@ repository = "https://github.com/matthiaskoenig/fbc-core"
 # a dependency is declared here by the task that first uses it: cargo warns about a workspace
 # dependency no member uses, and CI refuses warnings
 [workspace.dependencies]
-sbmlsim-sbml = "0.86"
+sbmlsim-sbml = "0.87"
 thiserror = "2"
 # pinned exactly: a FROG report names the solver's version, which fbc-core-lp states as a
 # constant, and an exact requirement is what makes that constant true in every build

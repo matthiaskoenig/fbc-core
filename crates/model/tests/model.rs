@@ -238,8 +238,9 @@ fn a_model_with_user_defined_constraints_is_refused() {
 
 #[test]
 fn an_fbc_version_1_model_is_refused_with_an_error_naming_the_package() {
-    // V1 carries listOfFluxBounds rather than bounds on the reaction; the reader refuses that
-    // construct, and what must hold is that the refusal says so rather than looking malformed
+    // V1 carries listOfFluxBounds rather than bounds on the reaction; the reader reads them
+    // since sbmlsim-sbml 0.87, and the model refuses them by name rather than solving a problem
+    // without its bounds or failing on a bound it seems to lack
     let text = ok_doc()
         .replace("fbc/version2", "fbc/version1")
         .replace(NAMES_BOTH, "")
@@ -251,5 +252,9 @@ fn an_fbc_version_1_model_is_refused_with_an_error_naming_the_package() {
     </fbc:listOfFluxBounds>"#,
         );
     let err = from_str(&text).unwrap_err();
-    assert!(err.to_string().contains("fbc"), "{err}");
+    assert!(
+        matches!(err, ModelError::FluxBoundsOfVersion1 { count: 1 }),
+        "{err}"
+    );
+    assert!(err.to_string().contains("fbc version 1"), "{err}");
 }

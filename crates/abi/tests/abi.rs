@@ -58,14 +58,15 @@ fn an_unknown_objective_is_an_error() {
 }
 
 #[test]
-fn a_document_the_reader_refuses_is_an_error_with_its_message() {
-    // Review Focus 4: an fbc V1 document, which the engine refuses by design
+fn an_fbc_version_1_document_is_an_error_with_its_message() {
+    // Review Focus 4: an fbc V1 document, whose listOfFluxBounds the engine refuses by design
     let v1 = r#"<?xml version="1.0" encoding="UTF-8"?>
 <sbml xmlns="http://www.sbml.org/sbml/level3/version1/core" level="3" version="1"
       xmlns:fbc="http://www.sbml.org/sbml/level3/version1/fbc/version1"
       fbc:required="false">
   <model id="v1">
-    <listOfSpecies><species id="S" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/></listOfSpecies>
+    <listOfCompartments><compartment id="c" constant="true"/></listOfCompartments>
+    <listOfSpecies><species id="S" compartment="c" hasOnlySubstanceUnits="true" boundaryCondition="false" constant="false"/></listOfSpecies>
     <listOfReactions><reaction id="R" reversible="false"/></listOfReactions>
     <fbc:listOfFluxBounds>
       <fbc:fluxBound fbc:reaction="R" fbc:operation="greaterEqual" fbc:value="0"/>
@@ -73,7 +74,7 @@ fn a_document_the_reader_refuses_is_an_error_with_its_message() {
   </model>
 </sbml>"#;
     let v = json(v1, r#"{"algorithm":"fba"}"#);
-    assert!(message(&v).to_lowercase().contains("fbc"), "{v}");
+    assert!(message(&v).contains("fbc version 1"), "{v}");
 }
 
 #[test]

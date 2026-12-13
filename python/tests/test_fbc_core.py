@@ -49,8 +49,8 @@ def test_an_unknown_reaction_raises_rather_than_aborting(model_text):
         fbc_core.fva(model_text, reactions=["R_nope"])
 
 
-def test_a_model_the_reader_refuses_raises_with_its_message(fbc_v1_text):
-    with pytest.raises(fbc_core.FbcCoreError, match="fbc"):
+def test_an_fbc_version_1_model_raises_with_its_message(fbc_v1_text):
+    with pytest.raises(fbc_core.FbcCoreError, match="fbc version 1"):
         fbc_core.fba(fbc_v1_text)
 
 
