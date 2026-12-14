@@ -1,6 +1,6 @@
 {
   "name": "fbc-core",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "FROG curation of SBML fbc models in a browser: flux balance analysis, flux variability, reaction and gene deletion, with no server behind it",
   "keywords": [
     "sbml",

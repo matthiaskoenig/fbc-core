@@ -15,7 +15,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 license = "MIT"
 authors = ["Matthias König"]
@@ -28,7 +28,7 @@ sbmlsim-sbml = "0.88"
 thiserror = "2"
 # pinned exactly: a FROG report names the solver's version, which fbc-core-lp states as a
 # constant, and an exact requirement is what makes that constant true in every build
-feasible = { version = "=0.4.0", features = ["exact"] }
+feasible = { version = "=0.5.4", features = ["exact"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # independent solves at once, on native builds only: see crates/algorithms/src/parallel.rs

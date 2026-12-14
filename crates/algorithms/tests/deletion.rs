@@ -258,9 +258,9 @@ fn ten_runs_of_every_algorithm_give_bit_identical_output() {
     assert_eq!(seen.len(), 1, "the light subset is not reproducible");
 }
 
-/// The reactions whose deletion a solve given the wild type's basis cannot do.
+/// The reactions whose deletion a warm solve failed on with feasible 0.4.0.
 ///
-/// Each of these seven ends in `no acceptable pivot in the dual simplex` when the solve starts
+/// Each of these seven ended in `no acceptable pivot in the dual simplex` when the solve starts
 /// from that basis, and in zero growth when it starts from the logical one. HiGHS 1.16.1, through
 /// cobrapy, reports zero growth for all seven, which is what they are: deleting a reaction that
 /// biomass needs leaves a model that still satisfies its maintenance demand and grows by nothing.
@@ -274,7 +274,7 @@ const LETHAL_IN_IJR904: [&str; 7] = [
     "R_RBFSb",
 ];
 
-/// The gene products of iJR904 whose deletion the same solve cannot do.
+/// The gene products of iJR904 whose deletion failed in the same way.
 const LETHAL_GENES_IN_IJR904: [&str; 4] = ["G_b0415", "G_b1277", "G_b1662", "G_b3974"];
 
 #[test]

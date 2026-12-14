@@ -100,7 +100,7 @@ objective obj: optimal, 0.8739215069684303
 95 flux variability rows
 95 reaction deletions
 137 gene deletions
-e_coli_core.omex: fbc-core 0.1.6, feasible 0.4.0
+e_coli_core.omex: fbc-core 0.1.7, feasible 0.5.4
 ```
 
 `core.archive` dates the report today and records where it ran; its options name the model's
@@ -185,5 +185,5 @@ The module declares **no imports at all**. It cannot reach a network, a file, a 
 random number generator, because there is nothing for it to call. That is checked rather than
 claimed: the demo page's test asserts that nothing is fetched once the page has loaded.
 
-This is also why the module is the same 3.52 MB (1.15 MB gzipped) everywhere, and why a page
+This is also why the module is the same 3.50 MiB (1.14 MiB gzipped) everywhere, and why a page
 that loads it keeps working with the network switched off.

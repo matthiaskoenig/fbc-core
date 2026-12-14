@@ -22,12 +22,10 @@ Switch your network off and reload: it keeps working.
 | the light benchmark | 13.2 ms | 8.97 ms |
 | the whole four-table FROG report of `e_coli_core` | the page reports it | 30 ms |
 
-The page times its own run on the machine it is open on and shows the figure, which is a better
-answer than a number from ours. The report got about twice as fast when presolve stopped
-re-running on solves that start from a basis, and the browser figure above was measured before
-that, so it is left to the page rather than restated here.
+The page times its own run, including the complete report, on the machine it is open on.
+The timing table above predates the solver update in fbc-core 0.1.7.
 
-The module is 3.52 MB, 1.15 MB gzipped. That is the whole download: a person checking a model
+The module is 3.50 MiB, 1.14 MiB gzipped. That is the whole download: a person checking a model
 needs a page, not an account on a service.
 
 ## Where the numbers come from

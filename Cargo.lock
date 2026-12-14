@@ -521,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-algorithms",
  "fbc-core-frog",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-abi"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core",
  "fbc-core-algorithms",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-algorithms"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-lp",
  "fbc-core-model",
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-bench"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "criterion",
  "fbc-core-algorithms",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-cli"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "clap",
  "fbc-core",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-frog"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-algorithms",
  "fbc-core-model",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-lp"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-model",
  "feasible",
@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-model"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "sbmlsim-sbml",
  "thiserror 2.0.21",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-omex"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-frog",
  "md-5",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-python"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-abi",
  "pyo3",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-wasm"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "fbc-core-abi",
  "serde_json",
@@ -638,9 +638,9 @@ dependencies = [
 
 [[package]]
 name = "feasible"
-version = "0.4.0"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c213da99e829c3a0be2d22ba3622c4fb9ea970b1bf6f7fa28f43109c846a195"
+checksum = "b6b3b93dd55c9b0f72a5522ccdac703d9f7991ff591708e3d29983f0759c9637"
 dependencies = [
  "ctrlc",
  "faer",

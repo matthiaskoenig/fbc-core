@@ -3,6 +3,7 @@
 import pathlib
 import re
 import sys
+import tomllib
 
 import fbc_core
 import pytest
@@ -77,15 +78,12 @@ def test_the_package_reports_its_version() -> None:
 
 
 def test_the_package_names_its_solver_and_its_version() -> None:
-    """A FROG report names the solver too, and the field is required to be present.
-
-    `feasible` is linked into this wheel rather than installed beside it, so nothing at run
-    time can be asked what version it is: it is read from the lock file at build time.
-    """
+    """The extension must report the solver compiled into the wheel."""
+    lock = pathlib.Path(__file__).resolve().parents[2] / "Cargo.lock"
+    packages = tomllib.loads(lock.read_text())["package"]
+    [solver] = [p for p in packages if p["name"] == "feasible"]
     assert fbc_core.SOLVER == "feasible"
-    assert re.fullmatch(r"\d+\.\d+\.\d+.*", fbc_core.SOLVER_VERSION), (
-        fbc_core.SOLVER_VERSION
-    )
+    assert solver["version"] == fbc_core.SOLVER_VERSION
 
 
 def test_a_report_archive_reads_back_with_the_engine_and_solver_named(model_text):
