@@ -165,7 +165,7 @@ test("every method takes the exact mode, and the tables keep their shape", async
 // COMBINE archive is a zip, so the failure path is its own thing and is tested as such.
 
 /** The metadata a report needs, with the digests left to the engine. */
-function metadata() {
+function metadata(about) {
   return {
     frog_version: "0.0.2",
     model_filename: "e_coli_core.xml",
@@ -175,10 +175,10 @@ function metadata() {
     software: {
       frog: {
         name: "fbc-core",
-        version: "0.1.3",
+        version: about.version,
         url: "https://github.com/matthiaskoenig/fbc-core",
       },
-      solver: { name: "feasible", version: "0.4.0" },
+      solver: { name: about.solver, version: about.solverVersion },
     },
     environment: "node",
   };
@@ -192,7 +192,7 @@ test("a report written to an archive reads back as the same numbers", async () =
   const bytes = await core.writeArchive({
     filename: "e_coli_core.xml",
     model,
-    reports: [{ key: "fbc-core", metadata: metadata(), ...tables }],
+    reports: [{ key: "fbc-core", metadata: metadata(core.about), ...tables }],
   });
   assert.ok(bytes.length > 0);
 
@@ -222,7 +222,7 @@ test("the archive names the model and digests it, rather than trusting the calle
   // carries the document's own id, which is not the archive's name for the file, and a report
   // whose two disagree is refused by a FROG comparison.
   const wrong = {
-    ...metadata(),
+    ...metadata(core.about),
     model_filename: "wrong.xml",
     model_md5: "not a digest",
   };
@@ -248,13 +248,13 @@ test("a second report joins the first rather than replacing the archive", async 
   const first = await core.writeArchive({
     filename: "e_coli_core.xml",
     model,
-    reports: [{ key: "fbc-core", metadata: metadata(), ...tables }],
+    reports: [{ key: "fbc-core", metadata: metadata(core.about), ...tables }],
   });
 
   const both = await core.writeArchive({
     filename: "e_coli_core.xml",
     model,
-    reports: [{ key: "fbc-core-exact", metadata: metadata(), ...tables }],
+    reports: [{ key: "fbc-core-exact", metadata: metadata(core.about), ...tables }],
     into: first,
   });
 

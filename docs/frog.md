@@ -175,13 +175,10 @@ deliberately has none: a handle is state, and state is how two runs stop agreein
 larger, and a FROG report of one is where the cost actually lives: `iJR904`, at 1075 reactions
 and 904 genes, is about four thousand solves of one linear program.
 
-That report takes **two to three minutes** on a desktop with twenty hardware threads, in 67 MB
-of memory, and it took **22 minutes** before the work described in
-[reproducibility](reproducibility.md): the rows of the three per-reaction and per-gene tables
-are solved at once on a native build, and presolve no longer re-runs on a solve that starts from
-a basis. The run to run spread is wide, 145 s to 176 s across three runs of the same binary on
-the same machine, because twenty workers competing for memory bandwidth is not a quiet
-measurement. Treat it as a factor of eight, not as a number.
+With fbc-core 0.1.7 and feasible 0.5.4, the native CLI took a median of **1.93 seconds**
+over three runs on a machine with twenty hardware threads. Each solve uses one thread.
+The native engine distributes independent rows across workers and passes the original
+basis to the solver for each row.
 
 The browser keeps one worker, by choice: threads there would mean shared memory, a worker pool
 and a bootstrap fetch, which trades the property the engine exists for against a speedup on a

@@ -80,7 +80,7 @@ console.log(rows[0].exact_value); // "numerator/denominator"
 takes about **102 ms**, reading the document included. Reading the document is about 6 ms of
 that and every call pays it, because the contract is text in and text out.
 
-The module is 3.52 MB, 1.15 MB gzipped.
+The module is 3.50 MiB, 1.14 MiB gzipped.
 
 ## Where the rest is
 

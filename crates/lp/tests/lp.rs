@@ -146,8 +146,8 @@ fn an_unbounded_problem_reports_unbounded() {
 #[test]
 fn the_multipliers_of_a_certificate_count_the_rows_of_the_program() {
     // the program carries one row per species of the model and one more: the row that holds the
-    // objective for flux variability, which exists from the start because feasible 0.4 cannot
-    // remove a constraint. A reader of the certificate needs to know the last entry is that row
+    // objective for flux variability, which exists from the start to preserve the dimensions of
+    // the basis. A reader of the certificate needs to know the last entry is that row
     // and not a species, which is where the spike's "73 multipliers for 72 species" came from
     let (m, lp) = atpm_500();
     let farkas = lp.certify_infeasible().unwrap();

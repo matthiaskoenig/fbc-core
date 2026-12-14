@@ -17,7 +17,7 @@ its two sets of numbers were produced independently, so two properties come befo
 ## It runs in the browser
 
 Everything in the core path builds for `wasm32-unknown-unknown`, with no C or C++ dependency
-anywhere. The module is 3.52 MB, 1.15 MB gzipped, and declares no imports at all: it cannot reach
+anywhere. The module is 3.50 MiB, 1.14 MiB gzipped, and declares no imports at all: it cannot reach
 a network, a file or a clock, because there is nothing for it to call.
 
 A witness that needs a backend is not available to the person checking a model. The
