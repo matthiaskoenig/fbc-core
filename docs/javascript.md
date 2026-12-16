@@ -100,7 +100,7 @@ objective obj: optimal, 0.8739215069684303
 95 flux variability rows
 95 reaction deletions
 137 gene deletions
-e_coli_core.omex: fbc-core 0.1.7, feasible 0.5.4
+e_coli_core.omex: fbc-core 0.1.8, feasible 0.5.4
 ```
 
 `core.archive` dates the report today and records where it ran; its options name the model's
