@@ -521,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-algorithms",
  "fbc-core-frog",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-abi"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core",
  "fbc-core-algorithms",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-algorithms"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-lp",
  "fbc-core-model",
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-bench"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "criterion",
  "fbc-core-algorithms",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-cli"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "clap",
  "fbc-core",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-frog"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-algorithms",
  "fbc-core-model",
@@ -591,7 +591,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-lp"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-model",
  "feasible",
@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-model"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "sbmlsim-sbml",
  "thiserror 2.0.21",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-omex"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-frog",
  "md-5",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-python"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-abi",
  "pyo3",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "fbc-core-wasm"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "fbc-core-abi",
  "serde_json",
@@ -1365,9 +1365,9 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-sbml"
-version = "0.99.0"
+version = "0.100.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c21ff288afc61dfb3399d804461491a5503743d3a5efa23b3fc54b12bfdb10c7"
+checksum = "544ec5b0162a92e7b2c38dea1acabbdb6b02a52ef8f5ca89ca11742f897984c4"
 dependencies = [
  "roxmltree",
  "thiserror 2.0.21",
