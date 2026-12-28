@@ -1347,9 +1347,9 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "roxmltree"
-version = "0.21.2"
+version = "0.21.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
 dependencies = [
  "memchr",
 ]
@@ -1365,9 +1365,9 @@ dependencies = [
 
 [[package]]
 name = "sbmlsim-sbml"
-version = "0.100.0"
+version = "0.110.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "544ec5b0162a92e7b2c38dea1acabbdb6b02a52ef8f5ca89ca11742f897984c4"
+checksum = "d39a1786c77f1f78d015d6f752947c1c3c4fb36baefd76bf308a0bfb15f4ef50"
 dependencies = [
  "roxmltree",
  "thiserror 2.0.21",
